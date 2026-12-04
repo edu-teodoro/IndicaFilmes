@@ -62,8 +62,8 @@ public class MovieController {
         return service.pickRandom(candidatos, ultimoId)
                 .map(filme -> {
                     cacheService.registrarUltimoFilme(session.getId(), filme.getId());
-                    service.enriquecerComTmdb(filme);
-                    return ResponseEntity.ok((Object) MovieDto.fromMovie(filme));
+                    Movie filmeEnriquecido = service.enriquecerComTmdb(filme);
+                    return ResponseEntity.ok((Object) MovieDto.fromMovie(filmeEnriquecido));
                 })
                 .orElseGet(() -> ResponseEntity.ok(LISTA_VAZIA));
     }
@@ -83,18 +83,17 @@ public class MovieController {
                 || (duracoes != null && !duracoes.isEmpty())
                 || (decadas != null && !decadas.isEmpty());
 
-        List<MovieDto> resultado;
+        List<Movie> filmes;
         if (!temFiltros) {
-            // Retorna todos of ilmes para rolos/seleção inicial
-            resultado = service.findAllActive().stream()
-                .map(MovieDto::fromMovie)
-                .toList();
+            // Retorna todos os filmes para rolos/seleção inicial
+            filmes = service.findAllActive();
         } else {
-        MovieSearchCriteria criteria = new MovieSearchCriteria(generos, duracoes, decadas);
-        resultado = service.filterMovies(criteria).stream()
+            MovieSearchCriteria criteria = new MovieSearchCriteria(generos, duracoes, decadas);
+            filmes = service.filterMovies(criteria);
+        }
+        List<MovieDto> resultado = service.enriquecerListaComTmdb(filmes).stream()
                 .map(MovieDto::fromMovie)
                 .toList();
-        }
 
         return resultado.isEmpty() ? ResponseEntity.ok(LISTA_VAZIA) : ResponseEntity.ok(resultado);
     }

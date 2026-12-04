@@ -16,6 +16,9 @@ const estado = {
 let ultimosCriteria = null;
 const MOBILE_BREAKPOINT = 768;
 let wasMobileView = null;
+let filmesParaRolosPromise = null;
+let filmesEmbaralhadosParaRolos = null;
+let timeoutRedimensionamentoRolos = null;
 
 document.addEventListener("DOMContentLoaded", () => {
     // CSS Layout Fix
@@ -218,6 +221,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // Carrega e popula os rolos de filmes nas laterais
     preencherRolos().catch(err => console.error("Erro ao inicializar rolos:", err));
+    window.addEventListener("resize", () => {
+        clearTimeout(timeoutRedimensionamentoRolos);
+        timeoutRedimensionamentoRolos = setTimeout(() => {
+            preencherRolos().catch(err => console.error("Erro ao redimensionar rolos:", err));
+        }, 200);
+    });
 
     const container = document.getElementById("results-container");
     if (container) container.classList.remove("modo-lista");
@@ -535,7 +544,7 @@ async function listarFilmes(criteria) {
                 slide.className = "carousel-slide";
 
                 const posterHtml = filme.poster ?
-                    `<img src"${escapeUrl(filme.poster)}" alt="Poster de ${escapeHtml(filme.titulo)}"
+                    `<img src="${escapeUrl(filme.poster)}" alt="Poster de ${escapeHtml(filme.titulo)}"
         class="carousel-poster" />` :
                     `<div class="carousel-poster no-image">🎬</div>`;
 
@@ -547,7 +556,7 @@ async function listarFilmes(criteria) {
         <div class="carousel-content">
         <h2 class="carousel-title">${escapeHtml(filme.titulo)}</h2>
         <div class="carousel-year">${escapeHtml(filme.anoLancamento) || "-"}</div>
-        <div class="carousel-genres"${generos}</div>
+        <div class="carousel-genres">${generos}</div>
         <div class="carousel-duration">${duracao}</div>
         </div>
         `;
@@ -990,7 +999,7 @@ async function listarFilmes(criteria) {
                 },
                 {
                     id: "13",
-                    titulo: "Castelo Animado",
+                    titulo: "O Castelo Animado",
                     autor: "Hayao Miyazaki",
                     generos: ["Animação", "Fantasia", "Romance"],
                     duracao: 119,
@@ -1071,11 +1080,20 @@ async function listarFilmes(criteria) {
 
         /* Preenche os rolos de filmes (direito e esquerdo) com frames animados */
         async function preencherRolos() {
-            let filmes = await carregarFilmesParaRolos();
+            if (!filmesParaRolosPromise) {
+                filmesParaRolosPromise = carregarFilmesParaRolos();
+            }
+            try {
+                if (!filmesEmbaralhadosParaRolos) {
+                    filmesEmbaralhadosParaRolos = shuffleArray(await filmesParaRolosPromise);
+                }
+            } catch (error) {
+                filmesParaRolosPromise = null;
+                filmesEmbaralhadosParaRolos = null;
+                throw error;
+            }
+            const filmes = filmesEmbaralhadosParaRolos;
             if (filmes.length === 0) return;
-
-            // Embaralha filmes para ordem aleatoria (cada reload diferente)
-            filmes = shuffleArray(filmes);
 
             const filmstripLeft = document.getElementById("filmstrip-left");
             const filmstripRight = document.getElementById("filmstrip-right");
@@ -1086,23 +1104,33 @@ async function listarFilmes(criteria) {
             const meio = Math.ceil(filmes.length / 2);
             const filmesEsquerda = filmes.slice(0, meio);
             const filmesDireita = filmes.slice(meio);
+            preencherRolo(filmstripLeft, filmesEsquerda, false);
+            preencherRolo(filmstripRight, filmesDireita.length ? filmesDireita : filmesEsquerda, true);
+        }
 
-            // Preenche rolo esquerdo (ordem aleatoria com duplicação para loop continuo)
-            filmesEsquerda.forEach(filme => {
-                criarFrameFilmstrip(filmstripLeft, filme);
+        function preencherRolo(container, filmes, inverterSentido) {
+            container.replaceChildren();
+            if (!filmes.length) return;
+
+            const track = document.createElement("div");
+            track.className = inverterSentido
+                ? "filmstrip-track filmstrip-track-right"
+                : "filmstrip-track";
+
+            const alturaFrameComMargem = 90 + 8;
+            const quantidadeRepeticoes = Math.max(
+                1,
+                Math.ceil(container.clientHeight / (filmes.length * alturaFrameComMargem))
+            );
+            const sequencia = Array.from({ length: quantidadeRepeticoes }, () => filmes).flat();
+            const alturaMetade = sequencia.length * alturaFrameComMargem;
+            track.style.setProperty("--duracao", `${alturaMetade / 27}s`);
+
+            [sequencia, sequencia].forEach(metade => {
+                metade.forEach(filme => criarFrameFilmstrip(track, filme));
             });
-            // Duplica 100% dos filmes no final para efeito loop infinito suave e imperceptivel
-            filmesEsquerda.forEach(filme => {
-                criarFrameFilmstrip(filmstripLeft, filme);
-            });
-            // Preenche rolo direito (ordem inversa para movimento oposto)
-            filmesDireita.reverse().forEach(filme => {
-                criarFrameFilmstrip(filmstripRight, filme);
-            });
-            // Duplica 100% dos filmes no final para efeito loop infinito suave e imperceptivel
-            filmesDireita.forEach(filme => {
-                criarFrameFilmstrip(filmstripRight, filme);
-            });
+
+            container.appendChild(track);
         }
 
         /* Cria um frame individual para o rolo de filmes */
