@@ -24,7 +24,7 @@ services:
       - "127.0.0.1:8080:8080"
     environment:
       SERVER_PORT: "8080"
-      MONGODB_URI: [redacted]
+      MONGODB_URI: "${MONGODB_URI:?Defina MONGODB_URI no .env}"
       FALLBACK_LOCAL_ENABLED: "false"
       SWAGGER_ENABLED: "false"
       LOG_LEVEL: "INFO"
