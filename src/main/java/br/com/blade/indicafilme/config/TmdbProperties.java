@@ -10,6 +10,7 @@ public class TmdbProperties {
     private String apiKey;
     private String readAccessToken;
     private String baseUrl = "https://api.themoviedb.org/3";
+    private String imageBaseUrl = "https://image.tmdb.org/t/p/w500";
 
     public String getApiKey() { return apiKey; }
     public void setApiKey(String apiKey) { this.apiKey = apiKey; }
@@ -19,4 +20,7 @@ public class TmdbProperties {
 
     public String getBaseUrl() { return baseUrl; }
     public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
+
+    public String getImageBaseUrl() { return imageBaseUrl; }
+    public void setImageBaseUrl(String imageBaseUrl) { this.imageBaseUrl = imageBaseUrl; }
 }

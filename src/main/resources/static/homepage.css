@@ -728,19 +728,27 @@ body.light-mode .compartilhar-link:hover {
   bottom: 10px;
   left: 0;
   right: 0;
+  overflow: hidden;
+}
+
+.filmstrip-track {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 5px 0;
-  overflow: hidden;
-  animation: filmstripScroll 30s linear infinite;
+  width: 100%;
+  animation: filmstripScroll var(--duracao, 36s) linear infinite;
+}
+
+.filmstrip-track-right {
+  animation-direction: reverse;
 }
 
 .filmstrip-frame {
+  box-sizing: border-box;
   min-width: 65px;
   width: 65px;
   height: 90px;
+  margin-bottom: 8px;
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -791,12 +799,18 @@ body.light-mode .compartilhar-link:hover {
     transform: translateY(0);
   }
   100% {
-    transform: translateY(-100%);
+    transform: translateY(-50%);
   }
 }
 
-.filmstrip-container:hover .filmstrip {
+.filmstrip-container:hover .filmstrip-track {
   animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filmstrip-track {
+    animation: none;
+  }
 }
 
 .filmstrip-container::before,

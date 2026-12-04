@@ -55,10 +55,15 @@ docker compose up --build
 
 ## TMDB e deploy
 
-O enriquecimento é sob demanda: `GET /api/v1/movies/{id}` e `/api/v1/movies/random` consultam o
-TMDB apenas quando `notaPublico` está ausente. `GET /api/v1/movies` somente lista. A nota obtida
-não é persistida no MongoDB. Para testar o fluxo, use um registro temporário sem nota em um banco
-de teste, consulte por ID e remova o registro em seguida.
+Os endpoints públicos consultam o TMDB para enriquecer nota do público e poster, incluindo
+`GET /api/v1/movies`, `/random`, `/{id}` e `/titulo/{titulo}`. Quando o TMDB fornece cada dado,
+ele tem prioridade sobre o valor do banco; se o campo estiver ausente ou a consulta falhar, o
+valor salvo no banco é usado como fallback. O enriquecimento não altera nem persiste os dados no
+MongoDB. As consultas da listagem são executadas em paralelo com concorrência limitada.
+
+A base de imagens é configurável pela propriedade `tmdb.image-base-url` (padrão: base pública de
+posters do TMDB em tamanho `w500`). Para testar o fluxo, use um banco de teste e remova os
+registros temporários em seguida.
 
 No Render, configure `MONGODB_URI`, `MONGODB_DATABASE`, `ADMIN_API_KEY` e, se usar, uma credencial
 TMDB. Mantenha `FALLBACK_LOCAL_ENABLED=false`, `SWAGGER_ENABLED=false` e configure `CORS_ORIGINS`

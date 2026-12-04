@@ -9,11 +9,15 @@ import br.com.blade.indicafilme.repository.MovieRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 
 @Service
 public class MovieService {
@@ -22,15 +26,17 @@ public class MovieService {
 
     private final MovieRepository movieRepository;
     private final TmdbService tmdbService;
+    private final Executor tmdbEnrichmentExecutor;
     private final SecureRandom random = new SecureRandom();
 
     @Autowired
     public MovieService(
             MovieRepository movieRepository,
-            TmdbService tmdbService
-            ) {
+            TmdbService tmdbService,
+            @Qualifier("tmdbEnrichmentExecutor") Executor tmdbEnrichmentExecutor) {
         this.movieRepository = movieRepository;
         this.tmdbService = tmdbService;
+        this.tmdbEnrichmentExecutor = tmdbEnrichmentExecutor;
     }
 
     public List<Movie> filterMovies(MovieSearchCriteria filtro) {
@@ -86,15 +92,56 @@ public class MovieService {
     }
 
     public Optional<Movie> findByTitle(String titulo) {
-        return movieRepository.findByTituloIgnoreCase(titulo);
+        return movieRepository.findByTituloIgnoreCase(titulo).map(this::enriquecerComTmdb);
     }
 
     public Movie enriquecerComTmdb(Movie filme) {
-        if (filme.getNotaPublico() == null && filme.getTitulo() != null) {
-            tmdbService.buscarNotaPublico(filme.getTitulo(), filme.getAnoLancamento())
-                    .ifPresent(filme::setNotaPublico);
+        Movie enriquecido = copiar(filme);
+        if (filme.getTitulo() == null) {
+            return enriquecido;
         }
-        return filme;
+
+        try {
+            tmdbService.buscarInfo(filme.getTitulo(), filme.getAnoLancamento())
+                    .ifPresent(info -> {
+                        if (info.notaPublico() != null) {
+                            enriquecido.setNotaPublico(info.notaPublico());
+                        }
+                        if (StringUtils.hasText(info.posterUrl())) {
+                            enriquecido.setPoster(info.posterUrl());
+                        }
+                    });
+        } catch (Exception e) {
+            log.warn("Falha ao enriquecer o filme '{}' com dados do TMDB ({}).",
+                    filme.getTitulo(), e.getClass().getSimpleName());
+        }
+        return enriquecido;
+    }
+
+    public List<Movie> enriquecerListaComTmdb(List<Movie> filmes) {
+        List<CompletableFuture<Movie>> futures = filmes.stream()
+                .map(filme -> CompletableFuture.supplyAsync(
+                        () -> enriquecerComTmdb(filme), tmdbEnrichmentExecutor))
+                .toList();
+        return futures.stream().map(CompletableFuture::join).toList();
+    }
+
+    private Movie copiar(Movie filme) {
+        Movie copia = new Movie();
+        copia.setId(filme.getId());
+        copia.setTitulo(filme.getTitulo());
+        copia.setAutor(filme.getAutor());
+        copia.setSinopse(filme.getSinopse());
+        copia.setMotivoRecomendacao(filme.getMotivoRecomendacao());
+        copia.setPoster(filme.getPoster());
+        copia.setStatus(filme.getStatus());
+        copia.setGeneros(filme.getGeneros());
+        copia.setDuracao(filme.getDuracao());
+        copia.setAnoLancamento(filme.getAnoLancamento());
+        copia.setNotaDivina(filme.getNotaDivina());
+        copia.setNotaPublico(filme.getNotaPublico());
+        copia.setPlataformas(filme.getPlataformas());
+        return copia;
     }
 
     public Movie save(Movie filme) {
