@@ -26,7 +26,7 @@ class TmdbServiceTest {
         properties.setApiKey("test-v3-key");
         TmdbService service = new TmdbService(properties, restTemplate);
 
-        server.expect(requestTo(containsString("api_key=[redacted]")))
+        server.expect(requestTo(containsString("api_key=test-v3-key")))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("{\"results\":[{\"vote_average\":8.2}]}",
                         MediaType.APPLICATION_JSON));
