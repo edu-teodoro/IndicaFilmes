@@ -484,7 +484,9 @@ async function listarFilmes(criteria) {
                     });
 
 
-                    content.innerHTML = `<h3 class="lista-titulo">${dados.length} filme(s) encontrado(s):</h3>`; dados.forEach(filme => container.appendChild(criarCardResumo(filme))); container.classList.add("modo-lista");
+                    content.innerHTML = `<h3 class="lista-titulo">${dados.length} filme(s) encontrado(s):</h3>`;
+                    dados.forEach(filme => content.appendChild(criarCardResumo(filme)));
+                    container.classList.add("modo-lista");
                 }
 
                 if (isMobileView()) {
