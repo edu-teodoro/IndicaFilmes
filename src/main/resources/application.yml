@@ -12,7 +12,6 @@ spring:
 
 server:
   port: ${PORT:${SERVER_PORT:1533}}
-  forward-headers-strategy: native
   compression:
     enabled: true
     min-response-size: 1024
