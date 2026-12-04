@@ -1,9 +1,13 @@
 target/
 .git/
+.github/
 .idea/
-*.iml
 .vscode/
+*.iml
 node_modules/
+.env
+.env.*
+application-local.yml
+application-local.yaml
+*.log
 *.md
-Dockerfile
-.dockerignore
