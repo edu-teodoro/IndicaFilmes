@@ -15,6 +15,13 @@ target/
 .project
 .settings/
 
+# - Secrets and private artifacts
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+
 # - Logs e saídas temporárias
 *.log
 mvn-out.txt

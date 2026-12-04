@@ -8,6 +8,8 @@ services:
     envVars:
       - key: MONGODB_URI
         sync: false
+      - key: MONGODB_DATABASE
+        value: indica-filmes
       - key: ADMIN_API_KEY
         sync: false
       - key: FALLBACK_LOCAL_ENABLED
@@ -15,8 +17,10 @@ services:
       - key: SWAGGER_ENABLED
         value: "false"
       - key: LOG_LEVEL
-        value: "DEBUG"
+        value: "INFO"
       - key: CORS_ORIGINS
         sync: false
       - key: TMDB_API_KEY
+        sync: false
+      - key: TMDB_READ_ACCESS_TOKEN
         sync: false

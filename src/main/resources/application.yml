@@ -2,6 +2,7 @@ spring:
   data:
     mongodb:
       uri: ${MONGODB_URI:}
+      database: ${MONGODB_DATABASE:indica-filmes}
   application:
     name: indica-filmes
   web:
@@ -10,7 +11,7 @@ spring:
         period: 86400
 
 server:
-  port: 1533
+  port: ${PORT:${SERVER_PORT:1533}}
   compression:
     enabled: true
     min-response-size: 1024
@@ -32,6 +33,7 @@ springdoc:
 
 tmdb:
   api-key: ${TMDB_API_KEY:}
+  read-access-token: ${TMDB_READ_ACCESS_TOKEN:}
   base-url: https://api.themoviedb.org/3
 
 admin:

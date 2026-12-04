@@ -8,46 +8,65 @@ Aplicação Spring Boot para recomendar e sortear filmes com filtros por gênero
 - Maven 3.x
 - Docker Compose (opcional, para executar com MongoDB)
 
-## Executar localmente sem MongoDB
+## Executar localmente
 
-O perfil `local` usa o catálogo em memória. A configuração necessária está versionada em
-`src/main/resources/application.yml`; `application-local.yml` é opcional para preferências locais
-e não deve conter configurações necessárias para o funcionamento do projeto.
+O perfil `local` usa o catálogo em memória e não exige MongoDB:
 
 ```powershell
 mvn spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
-Por padrão, a aplicação fica disponível em `http://localhost:1533`. A variável `SERVER_PORT` pode
-sobrescrever essa porta.
+Abra `http://localhost:1533`.
 
-## Executar com MongoDB
+## Executar com MongoDB Atlas
 
-Sem o perfil `local`, a aplicação usa MongoDB. Configure as variáveis no ambiente antes de iniciar
-(um arquivo `.env` não é carregado automaticamente pelo Maven):
+No IntelliJ, abra **Run > Edit Configurations > IndicaFilmesApplication** e configure as variáveis
+em **Environment variables**. Não use o perfil `local`.
+
+- `MONGODB_URI`: URI do Atlas, mantida fora dos arquivos versionados.
+- `MONGODB_DATABASE`: nome do banco; por padrão, `indica-filmes`.
+- `ADMIN_API_KEY`: segredo único e forte para este ambiente.
+- `TMDB_API_KEY`: API Key v3 do TMDB, opcional.
+- `TMDB_READ_ACCESS_TOKEN`: token Bearer v4 opcional; tem precedência sobre a chave v3.
+- `FALLBACK_LOCAL_ENABLED`: `false`.
+- `CORS_ORIGINS`: origens do frontend, se necessário.
+
+Use uma forma de autenticação TMDB por vez. Confirme no Atlas as permissões do usuário e a lista
+de endereços de rede permitidos. URIs com caracteres especiais na senha precisam de URL encoding.
+Execute a configuração pelo IntelliJ ou defina as variáveis no terminal; Maven não carrega `.env`
+automaticamente.
 
 ```powershell
-$env:MONGODB_URI = [redacted]
-$env:ADMIN_API_KEY = [redacted]
-# Opcional: defina uma chave real se for usar a integração com TMDB.
-# $env:TMDB_API_KEY = "sua-chave-tmdb"
-$env:CORS_ORIGINS = "http://localhost:3000"
 mvn spring-boot:run
 ```
 
-`MONGODB_URI` é necessário para conectar ao banco. `ADMIN_API_KEY` protege os endpoints
-administrativos; `TMDB_API_KEY` e `CORS_ORIGINS` são opcionais. A porta padrão continua sendo
-1533, salvo configuração de `SERVER_PORT`.
+Por padrão, a aplicação atende em `http://localhost:1533`. O Render fornece `PORT`
+automaticamente.
 
 ## Executar com Docker Compose
 
-O Compose inicia a aplicação e o MongoDB; publica a aplicação em `http://localhost:8080`.
-Crie um `.env` local com `ADMIN_API_KEY` e, opcionalmente, `TMDB_API_KEY`, sem versionar esses
-valores:
+O Compose usa um MongoDB local e publica a aplicação em `http://localhost:8080`. Copie
+`.env.example` para `.env`, preencha os valores locais e não versione o arquivo:
 
 ```powershell
+Copy-Item .env.example .env
 docker compose up --build
 ```
+
+## TMDB e deploy
+
+O enriquecimento é sob demanda: `GET /api/v1/movies/{id}` e `/api/v1/movies/random` consultam o
+TMDB apenas quando `notaPublico` está ausente. `GET /api/v1/movies` somente lista. A nota obtida
+não é persistida no MongoDB. Para testar o fluxo, use um registro temporário sem nota em um banco
+de teste, consulte por ID e remova o registro em seguida.
+
+No Render, configure `MONGODB_URI`, `MONGODB_DATABASE`, `ADMIN_API_KEY` e, se usar, uma credencial
+TMDB. Mantenha `FALLBACK_LOCAL_ENABLED=false`, `SWAGGER_ENABLED=false` e configure `CORS_ORIGINS`
+conforme o frontend. O health check é `/actuator/health`; valide também `/api/v1/movies`.
+
+Nunca versione `.env`, arquivos locais do IntelliJ, URI do Atlas ou chaves. Credenciais que tenham
+sido compartilhadas ou commitadas devem ser revogadas/rotacionadas; apagar o valor da versão atual
+não o remove do histórico.
 
 ## API e verificações
 
@@ -57,7 +76,4 @@ docker compose up --build
 - `GET /api/v1/movies/titulo/{titulo}` - buscar por título
 
 Execute `mvn clean verify` para compilar e testar. O relatório JaCoCo é gerado em
-`target/site/jacoco/index.html`. Os workflows do GitHub Actions usam Java 21; a análise SonarCloud
-é opcional e depende de `SONAR_TOKEN`, `SONAR_PROJECT_KEY` e `SONAR_ORGANIZATION`.
-
-Mais detalhes de variáveis, Docker e deploy estão em [docs/DEPLOY.md](docs/DEPLOY.md).
+`target/site/jacoco/index.html`. Os workflows do GitHub Actions usam Java 21.
