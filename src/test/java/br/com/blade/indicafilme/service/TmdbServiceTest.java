@@ -155,6 +155,30 @@ class TmdbServiceTest {
     }
 
     @Test
+    void localizaOPalidoOlhoAzulComTituloLocalizadoEAnoCorreto() {
+        RestTemplate restTemplate = new RestTemplate();
+        MockRestServiceServer server = MockRestServiceServer.createServer(restTemplate);
+        TmdbProperties properties = new TmdbProperties();
+        properties.setApiKey("test-key");
+        TmdbService service = new TmdbService(properties, restTemplate);
+
+        server.expect(requestTo(allOf(
+                        containsString("query=O%20P%C3%A1lido%20Olho%20Azul"),
+                        containsString("year=2022"),
+                        containsString("language=pt-BR"))))
+                .andRespond(withSuccess("""
+                        {"results":[{"title":"O Pálido Olho Azul","original_title":"The Pale Blue Eye",
+                        "vote_average":6.8,"vote_count":1000,
+                        "poster_path":"/x98eB1JokifNYRcgyxyMf4TQbsO.jpg"}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        TmdbService.TmdbInfo info = service.buscarInfo("O Pálido Olho Azul", 2022).orElseThrow();
+        assertEquals(6.8, info.notaPublico());
+        assertEquals("https://image.tmdb.org/t/p/w500/x98eB1JokifNYRcgyxyMf4TQbsO.jpg", info.posterUrl());
+        server.verify();
+    }
+
+    @Test
     void falhaDoTmdbResultaEmInfoVaziaSemPropagarExcecao() {
         RestTemplate restTemplate = new RestTemplate();
         MockRestServiceServer server = MockRestServiceServer.createServer(restTemplate);
