@@ -69,6 +69,49 @@ No Render, configure `MONGODB_URI`, `MONGODB_DATABASE`, `ADMIN_API_KEY` e, se us
 TMDB. Mantenha `FALLBACK_LOCAL_ENABLED=false`, `SWAGGER_ENABLED=false` e configure `CORS_ORIGINS`
 conforme o frontend. O health check é `/actuator/health`; valide também `/api/v1/movies`.
 
+### Plano gratuito do Render e keep-alive
+
+O serviço usa o plano Free do Render. O workflow `Keep Render awake` tenta solicitar
+`/api/v1/movies` a cada 10 minutos, mantendo aquecidos os beans, o pool do MongoDB e o cache
+do TMDB. Configure a variável de repositório
+`SITE_URL` com a URL base do serviço (sem barra final) em **Settings > Secrets and variables >
+Actions > Variables**. O workflow também pode ser executado manualmente pela aba Actions.
+
+O GitHub pode atrasar ou pular execuções agendadas; em repositórios públicos, workflows
+agendados podem ser desativados após 60 dias sem atividade no repositório. Como redundância,
+configure também um monitor externo gratuito para consultar `/robots.txt` a cada 5 minutos.
+Mesmo com os pingers, o Render pode suspender ou reiniciar o serviço; a inicialização rápida
+reduz o impacto dos reinícios, mas não garante disponibilidade contínua.
+
+O limite gratuito é de 750 horas por mês por workspace Render. Um serviço ativo durante todo
+um mês de 31 dias consome 744 horas; mantenha este como o único serviço gratuito ativo do
+workspace para não exceder o limite.
+
+Para corrigir o cadastro legado de “O Pálido Olho Azul”, conecte-se ao banco correto pelo
+`mongosh` e localize o documento para confirmar seu `_id`:
+
+```javascript
+db.movies.find({ titulo: "O Pálido Olho Azul" }, { titulo: 1, anoLancamento: 1, poster: 1 }).toArray()
+```
+
+Confirme que corresponde ao filme e substitua `<ID_CONFIRMADO>` pelo `_id` encontrado:
+
+```javascript
+db.movies.updateOne(
+  { _id: "<ID_CONFIRMADO>" },
+  { $set: {
+    titulo: "O Pálido Olho Azul",
+    autor: "Scott Cooper",
+    generos: ["Thriller", "Crime", "Mistério"],
+    anoLancamento: 2022,
+    duracao: 128,
+    notaPublico: 6.8,
+    poster: "https://image.tmdb.org/t/p/w500/x98eB1JokifNYRcgyxyMf4TQbsO.jpg",
+    sinopse: "Em West Point, um detetive investiga assassinatos com a ajuda do jovem cadete Edgar Allan Poe."
+  } }
+)
+```
+
 Nunca versione `.env`, arquivos locais do IntelliJ, URI do Atlas ou chaves. Credenciais que tenham
 sido compartilhadas ou commitadas devem ser revogadas/rotacionadas; apagar o valor da versão atual
 não o remove do histórico.

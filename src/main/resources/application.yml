@@ -27,6 +27,7 @@ logging:
 springdoc:
   api-docs:
     path: /api-docs
+    enabled: ${SWAGGER_ENABLED:true}
   swagger-ui:
     path: /swagger-ui.html
     operations-sorter: method
@@ -56,6 +57,18 @@ management:
   endpoint:
     health:
       show-details: never
+
+---
+spring:
+  config:
+    activate:
+      on-profile: "!local"
+
+server:
+  tomcat:
+    threads:
+      max: 20
+      min-spare: 2
 
 ---
 spring:

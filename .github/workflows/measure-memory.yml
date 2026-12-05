@@ -1,0 +1,38 @@
+name: Measure container memory and startup
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_memory_mib:
+        description: Fail if the new image exceeds this peak memory (MiB)
+        required: true
+        default: "450"
+        type: number
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch main baseline
+        run: git fetch --no-tags origin main:refs/remotes/origin/main
+
+      - name: Measure constrained images
+        env:
+          MEASURE_OUTPUT_DIR: ${{ runner.temp }}/indica-filmes-measurements
+        run: bash scripts/measure-container.sh "${{ inputs.max_memory_mib }}"
+
+      - name: Upload measurements and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: container-measurements
+          path: ${{ runner.temp }}/indica-filmes-measurements
+          if-no-files-found: warn
