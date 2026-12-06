@@ -8,6 +8,11 @@ on:
         required: true
         default: "450"
         type: number
+      require_cds:
+        description: Fail if AppCDS does not serve a majority of Spring classes
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -19,15 +24,12 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-
-      - name: Fetch main baseline
-        run: git fetch --no-tags origin main:refs/remotes/origin/main
+          fetch-depth: 1
 
       - name: Measure constrained images
         env:
           MEASURE_OUTPUT_DIR: ${{ runner.temp }}/indica-filmes-measurements
-        run: bash scripts/measure-container.sh "${{ inputs.max_memory_mib }}"
+        run: bash scripts/measure-container.sh "${{ inputs.max_memory_mib }}" "${{ inputs.require_cds }}"
 
       - name: Upload measurements and logs
         if: always()
