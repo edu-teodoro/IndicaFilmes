@@ -16,11 +16,15 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.net.SocketTimeoutException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +71,8 @@ class MovieServiceTest {
         service.setRestTemplate(telegram);
         when(mongoTemplate.findById(anyString(), eq(MovieService.SyncState.class), eq("tmdb_sync")))
                 .thenAnswer(invocation -> syncStates.get(invocation.getArgument(0)));
+        when(telegram.exchange(anyString(), eq(HttpMethod.HEAD), any(HttpEntity.class), eq(Void.class)))
+                .thenReturn(ResponseEntity.ok().build());
         when(mongoTemplate.save(any(MovieService.SyncState.class), eq("tmdb_sync")))
                 .thenAnswer(invocation -> {
                     MovieService.SyncState state = invocation.getArgument(0);
@@ -98,10 +104,10 @@ class MovieServiceTest {
     }
 
     @Test
-    void camposVaziosSaoPreenchidosESinopseAtualizadaAutomaticamente() {
+    void camposVaziosSaoPreenchidosAutomaticamente() {
         Movie filme = filme("Interestelar", 2014, null, null);
         filme.setAutor(null);
-        filme.setSinopse("sinopse antiga");
+        filme.setSinopse(null);
         filme.setGeneros(new ArrayList<>());
         when(movieRepository.findAll()).thenReturn(List.of(filme));
         when(tmdbService.buscarInfo("Interestelar", 2014))
@@ -120,6 +126,103 @@ class MovieServiceTest {
         assertEquals(List.of("Ação", "Mystery"), filme.getGeneros());
         verify(movieRepository).save(filme);
         assertTrue(syncStates.isEmpty());
+    }
+
+    @Test
+    void sinopseDivergenteGeraPropostaSemAlterarBanco() {
+        Movie filme = filme("Interestelar", 2014, 7.0, "poster-banco");
+        filme.setSinopse("Sinopse original");
+        when(movieRepository.findAll()).thenReturn(List.of(filme));
+        when(tmdbService.buscarInfo("Interestelar", 2014))
+                .thenReturn(Optional.of(info(null, null, null, List.of(), null, null,
+                        "Sinopse TMDB", List.of(), null)));
+        habilitarTelegram();
+
+        service.sincronizarCatalogo();
+
+        assertEquals("Sinopse original", filme.getSinopse());
+        assertEquals("Sinopse TMDB", syncStates.get("movie-1").getPropostas().get("sinopse"));
+        assertTrue(syncStates.get("movie-1").getMensagem().contains("Sinopse"));
+        verify(movieRepository, never()).save(any(Movie.class));
+    }
+
+    @Test
+    void posterCom404EPreenchidoAutomaticamenteSemTelegram() {
+        Movie filme = filme("Seven", 1995, 7.0, "https://image.tmdb.org/poster-inexistente.jpg");
+        when(movieRepository.findAll()).thenReturn(List.of(filme));
+        when(tmdbService.buscarInfo("Seven", 1995))
+                .thenReturn(Optional.of(info(null, "https://image.tmdb.org/poster-atual.jpg",
+                        null, List.of(), null, null, null, List.of(), null)));
+        when(telegram.exchange(eq("https://image.tmdb.org/poster-inexistente.jpg"),
+                eq(HttpMethod.HEAD), any(HttpEntity.class), eq(Void.class)))
+                .thenThrow(new HttpClientErrorException(HttpStatus.NOT_FOUND));
+
+        service.sincronizarCatalogo();
+
+        assertEquals("https://image.tmdb.org/poster-atual.jpg", filme.getPoster());
+        verify(movieRepository).save(filme);
+        verify(telegram, times(1)).exchange(eq("https://image.tmdb.org/poster-inexistente.jpg"),
+                eq(HttpMethod.HEAD), any(HttpEntity.class), eq(Void.class));
+        assertTrue(syncStates.isEmpty());
+    }
+
+    @Test
+    void posterComHttp200PreservaValorEContinuaExigindoAprovacao() {
+        Movie filme = filme("Interestelar", 2014, 7.0, "https://images.example/poster.jpg");
+        when(movieRepository.findAll()).thenReturn(List.of(filme));
+        when(tmdbService.buscarInfo("Interestelar", 2014))
+                .thenReturn(Optional.of(info(null, "https://image.tmdb.org/poster-atual.jpg",
+                        null, List.of(), null, null, null, List.of(), null)));
+        when(telegram.exchange(eq("https://images.example/poster.jpg"),
+                eq(HttpMethod.HEAD), any(HttpEntity.class), eq(Void.class)))
+                .thenReturn(ResponseEntity.ok().build());
+        habilitarTelegram();
+
+        service.sincronizarCatalogo();
+
+        assertEquals("https://images.example/poster.jpg", filme.getPoster());
+        assertEquals("https://image.tmdb.org/poster-atual.jpg",
+                syncStates.get("movie-1").getPropostas().get("poster"));
+        verify(movieRepository, never()).save(any(Movie.class));
+        verify(telegram, times(1)).exchange(eq("https://images.example/poster.jpg"),
+                eq(HttpMethod.HEAD), any(HttpEntity.class), eq(Void.class));
+    }
+
+    @Test
+    void timeoutNaVerificacaoDePosterNaoAlteraNemCriaProposta() {
+        Movie filme = filme("Interestelar", 2014, 7.0, "https://images.example/poster.jpg");
+        when(movieRepository.findAll()).thenReturn(List.of(filme));
+        when(tmdbService.buscarInfo("Interestelar", 2014))
+                .thenReturn(Optional.of(info(null, "https://image.tmdb.org/poster-atual.jpg",
+                        null, List.of(), null, null, null, List.of(), null)));
+        when(telegram.exchange(eq("https://images.example/poster.jpg"),
+                eq(HttpMethod.HEAD), any(HttpEntity.class), eq(Void.class)))
+                .thenThrow(new ResourceAccessException("timeout", new SocketTimeoutException()));
+        habilitarTelegram();
+
+        service.sincronizarCatalogo();
+
+        assertEquals("https://images.example/poster.jpg", filme.getPoster());
+        verify(movieRepository, never()).save(any(Movie.class));
+        verify(telegram, never()).exchange(anyString(), eq(HttpMethod.POST),
+                any(HttpEntity.class), eq(Map.class));
+        assertTrue(syncStates.isEmpty());
+    }
+
+    @Test
+    void posterVazioPreenchidoSemVerificacaoHead() {
+        Movie filme = filme("Interestelar", 2014, 7.0, null);
+        when(movieRepository.findAll()).thenReturn(List.of(filme));
+        when(tmdbService.buscarInfo("Interestelar", 2014))
+                .thenReturn(Optional.of(info(null, "https://image.tmdb.org/poster-atual.jpg",
+                        null, List.of(), null, null, null, List.of(), null)));
+
+        service.sincronizarCatalogo();
+
+        assertEquals("https://image.tmdb.org/poster-atual.jpg", filme.getPoster());
+        verify(telegram, never()).exchange(anyString(), eq(HttpMethod.HEAD),
+                any(HttpEntity.class), eq(Void.class));
+        verify(movieRepository).save(filme);
     }
 
     @Test
@@ -209,8 +312,12 @@ class MovieServiceTest {
     void generoAprovadoFazUniaoSemAcentoOuDiferencaDeMaiusculas() {
         Movie filme = filme("Interestelar", 2014, 7.0, "poster-banco");
         filme.setGeneros(List.of("drama", "Thriller"));
+        filme.setSinopse("Sinopse original");
+        filme.setNotaDivina(9.2);
+        filme.setMotivoRecomendacao("Motivo preservado");
         MovieService.SyncState state = pendingState("movie-1", "cbid123", Map.of(
-                "generosNovos", List.of("ação", "Mistério")));
+                "generosNovos", List.of("ação", "Mistério"),
+                "sinopse", "Sinopse TMDB"));
         state.setMessageId(77L);
         syncStates.put("movie-1", state);
         when(movieRepository.findById("movie-1")).thenReturn(Optional.of(filme));
@@ -226,7 +333,11 @@ class MovieServiceTest {
 
         verify(mongoTemplate).findOne(any(Query.class), eq(MovieService.SyncState.class), eq("tmdb_sync"));
         assertEquals(List.of("drama", "Thriller", "Ação", "Mistério"), filme.getGeneros());
+        assertEquals("Sinopse TMDB", filme.getSinopse());
+        assertEquals(9.2, filme.getNotaDivina());
+        assertEquals("Motivo preservado", filme.getMotivoRecomendacao());
         assertEquals("APLICADO", state.getStatus());
+        verify(movieRepository).save(filme);
     }
 
     @Test
@@ -328,6 +439,76 @@ class MovieServiceTest {
                 exibido.getPlataformas().get(1));
         assertEquals(1, filme.getPlataformas().size());
         verify(movieRepository, never()).save(any(Movie.class));
+    }
+
+    @Test
+    void limpaPlanosEAliasesSemDuplicarNemTrocarUrlDoBanco() {
+        Movie filme = filme("Interestelar", 2014, 7.0, "poster-banco");
+        filme.setPlataformas(List.of(
+                new Platform("Netflix", null),
+                new Platform("Netflix Standard with Ads", "https://banco.example/netflix"),
+                new Platform("Disney+", "https://banco.example/disney"),
+                new Platform("Claro video", "https://banco.example/claro")));
+        List<Platform> tmdbPlatforms = List.of(
+                new Platform("Netflix Standard with Ads", "https://tmdb.example"),
+                new Platform("Amazon Prime Video with Ads", "https://tmdb.example"),
+                new Platform("Paramount+ Amazon Channel", "https://tmdb.example"),
+                new Platform("Telecine Amazon Channel", "https://tmdb.example"),
+                new Platform("Paramount Plus Premium", "https://tmdb.example"),
+                new Platform("Disney Plus", "https://tmdb.example"),
+                new Platform("Max", "https://tmdb.example"),
+                new Platform("Prime Video", "https://tmdb.example"),
+                new Platform("Apple TV Channel", "https://tmdb.example"),
+                new Platform("Apple TV Store", "https://tmdb.example"),
+                new Platform("Claro tv+", "https://tmdb.example"),
+                new Platform("Claro video", "https://tmdb.example"));
+        when(tmdbService.buscarInfo("Interestelar", 2014))
+                .thenReturn(Optional.of(info(null, null, null, List.of(), null, null, null,
+                        tmdbPlatforms, "https://justwatch.example/interestelar")));
+
+        Movie exibido = service.enriquecerComTmdb(filme);
+
+        assertEquals(List.of(
+                "Netflix", "Disney Plus", "Claro tv+", "Amazon Prime Video", "Paramount Plus",
+                "Telecine", "HBO Max", "Apple TV"),
+                exibido.getPlataformas().stream().map(Platform::nome).toList());
+        assertEquals("https://banco.example/netflix", exibido.getPlataformas().get(0).url());
+        assertEquals("https://banco.example/disney", exibido.getPlataformas().get(1).url());
+        assertEquals("https://banco.example/claro", exibido.getPlataformas().get(2).url());
+        assertTrue(exibido.getPlataformas().subList(3, 8).stream()
+                .allMatch(platform -> platform.url().equals("https://justwatch.example/interestelar")));
+        assertEquals("Disney+", filme.getPlataformas().get(2).nome());
+        assertEquals(4, filme.getPlataformas().size());
+        verify(movieRepository, never()).save(any(Movie.class));
+    }
+
+    @Test
+    void atualizaSomenteGenerosDoFilme() {
+        Movie filme = filme("Senhor dos Anéis", 2001, 8.8, "poster-banco");
+        filme.setAutor("Peter Jackson");
+        filme.setSinopse("Sinopse preservada");
+        filme.setMotivoRecomendacao("Motivo preservado");
+        filme.setNotaDivina(9.2);
+        filme.setPlataformas(List.of(new Platform("Netflix", "https://banco.example/netflix")));
+        when(movieRepository.findById("movie-1")).thenReturn(Optional.of(filme));
+        when(movieRepository.save(filme)).thenReturn(filme);
+
+        Movie atualizado = service.atualizarGeneros(
+                "movie-1", List.of("Fantasia", "Aventura", "Drama"));
+
+        assertEquals(List.of("Fantasia", "Aventura", "Drama"), atualizado.getGeneros());
+        assertEquals("Senhor dos Anéis", atualizado.getTitulo());
+        assertEquals("Peter Jackson", atualizado.getAutor());
+        assertEquals(2001, atualizado.getAnoLancamento());
+        assertEquals("Sinopse preservada", atualizado.getSinopse());
+        assertEquals("Motivo preservado", atualizado.getMotivoRecomendacao());
+        assertEquals(9.2, atualizado.getNotaDivina());
+        assertEquals(8.8, atualizado.getNotaPublico());
+        assertEquals("poster-banco", atualizado.getPoster());
+        assertEquals(StatusFilme.ATIVO, atualizado.getStatus());
+        assertEquals(List.of(new Platform("Netflix", "https://banco.example/netflix")),
+                atualizado.getPlataformas());
+        verify(movieRepository).save(filme);
     }
 
     @Test
