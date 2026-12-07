@@ -863,6 +863,7 @@ public class MovieService {
             case "DISNEY PLUS" -> "Disney Plus";
             case "PARAMOUNT PLUS" -> "Paramount Plus";
             case "AMAZON PRIME VIDEO" -> "Amazon Prime Video";
+            case "CLARO TV+", "CLARO VIDEO" -> "Claro tv+";
             default -> limpo;
         };
     }

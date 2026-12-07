@@ -421,7 +421,8 @@ class MovieServiceTest {
         filme.setPlataformas(List.of(
                 new Platform("Netflix", null),
                 new Platform("Netflix Standard with Ads", "https://banco.example/netflix"),
-                new Platform("Disney+", "https://banco.example/disney")));
+                new Platform("Disney+", "https://banco.example/disney"),
+                new Platform("Claro video", "https://banco.example/claro")));
         List<Platform> tmdbPlatforms = List.of(
                 new Platform("Netflix Standard with Ads", "https://tmdb.example"),
                 new Platform("Amazon Prime Video with Ads", "https://tmdb.example"),
@@ -432,7 +433,9 @@ class MovieServiceTest {
                 new Platform("Max", "https://tmdb.example"),
                 new Platform("Prime Video", "https://tmdb.example"),
                 new Platform("Apple TV Channel", "https://tmdb.example"),
-                new Platform("Apple TV Store", "https://tmdb.example"));
+                new Platform("Apple TV Store", "https://tmdb.example"),
+                new Platform("Claro tv+", "https://tmdb.example"),
+                new Platform("Claro video", "https://tmdb.example"));
         when(tmdbService.buscarInfo("Interestelar", 2014))
                 .thenReturn(Optional.of(info(null, null, null, List.of(), null, null, null,
                         tmdbPlatforms, "https://justwatch.example/interestelar")));
@@ -440,15 +443,16 @@ class MovieServiceTest {
         Movie exibido = service.enriquecerComTmdb(filme);
 
         assertEquals(List.of(
-                "Netflix", "Disney Plus", "Amazon Prime Video", "Paramount Plus",
+                "Netflix", "Disney Plus", "Claro tv+", "Amazon Prime Video", "Paramount Plus",
                 "Telecine", "HBO Max", "Apple TV"),
                 exibido.getPlataformas().stream().map(Platform::nome).toList());
         assertEquals("https://banco.example/netflix", exibido.getPlataformas().get(0).url());
         assertEquals("https://banco.example/disney", exibido.getPlataformas().get(1).url());
-        assertTrue(exibido.getPlataformas().subList(2, 7).stream()
+        assertEquals("https://banco.example/claro", exibido.getPlataformas().get(2).url());
+        assertTrue(exibido.getPlataformas().subList(3, 8).stream()
                 .allMatch(platform -> platform.url().equals("https://justwatch.example/interestelar")));
         assertEquals("Disney+", filme.getPlataformas().get(2).nome());
-        assertEquals(3, filme.getPlataformas().size());
+        assertEquals(4, filme.getPlataformas().size());
         verify(movieRepository, never()).save(any(Movie.class));
     }
 
