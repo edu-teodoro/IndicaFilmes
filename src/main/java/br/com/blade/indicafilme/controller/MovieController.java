@@ -103,6 +103,7 @@ public class MovieController {
     public ResponseEntity<MovieDto> buscarPorId(@PathVariable String id) {
         log.info("GET /movies/{}", id);
         return service.findById(id)
+                .map(service::enriquecerComTmdb)
                 .map(MovieDto::fromMovie)
                 .map(ResponseEntity::ok)
                 .orElseThrow(() -> new NotFoundException("Filme não encontrado com ID: " + id));
@@ -113,6 +114,7 @@ public class MovieController {
     public ResponseEntity<MovieDto> buscarPorTitulo(@PathVariable String titulo) {
         log.info("GET /movies/titulo/{}", titulo);
         return service.findByTitle(titulo)
+                .map(service::enriquecerComTmdb)
                 .map(MovieDto::fromMovie)
                 .map(ResponseEntity::ok)
                 .orElseThrow(() -> new NotFoundException("Filme não encontrado: " + titulo));

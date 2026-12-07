@@ -67,6 +67,14 @@ document.addEventListener("DOMContentLoaded", () => {
     configurarTags("generos-tags", estado.generos, 3, false);
     configurarTags("duracoes-tags", estado.duracoes, 1, false);
     configurarTags("decadas-tags", estado.decadas, 3, true);
+    document.getElementById("mostrar-mais-generos").addEventListener("click", event => {
+        const button = event.currentTarget;
+        const extras = document.getElementById("generos-extras");
+        const expanded = button.getAttribute("aria-expanded") !== "true";
+        extras.hidden = !expanded;
+        button.setAttribute("aria-expanded", String(expanded));
+        button.textContent = expanded ? "Mostrar menos" : "Mostrar mais";
+    });
 
     // Input de ano digitado -> converte para inicio da década
     document.getElementById("decada-custom").addEventListener("keydown", (e) => {
@@ -384,27 +392,72 @@ function applyMobilePanelState() {
 Configura o comportamento de clique nas tags de filtro
 */
 function configurarTags(containerId, lista, max, isNumerico) {
-    document.querySelectorAll(`#${containerId} .tag`).forEach(tag => {
-        tag.addEventListener("click", () => {
-            const raw = tag.dataset.valor;
-            const valor = isNumerico ? parseInt(raw) : raw;
+    const container = document.getElementById(containerId);
+    if (!container) return;
 
-            if (tag.classList.contains("ativa")) {
-                tag.classList.remove("ativa");
-                const idx = lista.indexOf(valor);
-                if (idx !== -1) lista.splice(idx, 1);
-            } else {
-                if (containerId === "duracoes-tags") {
-                    document.querySelectorAll(`#${containerId} .tag`).forEach(t => t.classList.remove("ativa"));
-                    lista.length = 0;
-                } else if (lista.length >= max) {
-                    return;
-                }
-                tag.classList.add("ativa");
-                lista.push(valor);
+    container.addEventListener("click", event => {
+        const tag = event.target.closest(".tag");
+        if (!tag || !container.contains(tag)) return;
+        const raw = tag.dataset.valor;
+        const valor = isNumerico ? parseInt(raw) : raw;
+
+        if (tag.classList.contains("ativa")) {
+            tag.classList.remove("ativa");
+            const idx = lista.indexOf(valor);
+            if (idx !== -1) lista.splice(idx, 1);
+        } else {
+            if (containerId === "duracoes-tags") {
+                document.querySelectorAll(`#${containerId} .tag`).forEach(t => t.classList.remove("ativa"));
+                lista.length = 0;
+            } else if (lista.length >= max) {
+                return;
+            }
+            tag.classList.add("ativa");
+            lista.push(valor);
+        }
+    });
+}
+
+function normalizarGenero(genero) {
+    return String(genero || "")
+        .trim()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase();
+}
+
+function popularGenerosExtras(filmes) {
+    const tags = document.getElementById("generos-tags");
+    const extrasContainer = document.getElementById("generos-extras");
+    const mostrarMais = document.getElementById("mostrar-mais-generos");
+    if (!tags || !extrasContainer || !mostrarMais) return;
+
+    const generosPrincipais = new Set(
+        Array.from(tags.querySelectorAll(":scope > .tag")).map(tag => normalizarGenero(tag.dataset.valor))
+    );
+    const extras = new Map();
+    filmes.forEach(filme => {
+        (filme.generos || []).forEach(genero => {
+            const nome = String(genero || "").trim();
+            const chave = normalizarGenero(nome);
+            if (chave && !generosPrincipais.has(chave) && !extras.has(chave)) {
+                extras.set(chave, nome);
             }
         });
     });
+
+    extrasContainer.replaceChildren();
+    Array.from(extras.values()).sort((a, b) => a.localeCompare(b, "pt-BR")).forEach(genero => {
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.dataset.valor = genero;
+        tag.textContent = genero;
+        extrasContainer.appendChild(tag);
+    });
+    extrasContainer.hidden = true;
+    mostrarMais.hidden = extras.size === 0;
+    mostrarMais.textContent = "Mostrar mais";
+    mostrarMais.setAttribute("aria-expanded", "false");
 }
 
 /**
@@ -713,7 +766,7 @@ async function listarFilmes(criteria) {
 
             <div class="notas-container">
                 <div class="nota-box">
-                    <span class="nota-label"> Nota Divina(@obladepontokom) </span>
+                    <span class="nota-label"> Nota Divina(@eu_blade) </span>
                     <span class="nota-valor">${escapeHtml(filme.notaDivina) || "-"}</span>
                 </div>
                 <div class="nota-box">
@@ -733,7 +786,7 @@ async function listarFilmes(criteria) {
 
             ${filme.motivoRecomendacao ? `
             <div class="motivo-container">
-                <h4>Por que assistir? (@obladepontokom) </h4>
+                <h4>Por que assistir? (@eu_blade) </h4>
                 <p>${escapeHtml(filme.motivoRecomendacao)}</p>
             </div>` : ""}
 
@@ -820,20 +873,27 @@ async function listarFilmes(criteria) {
                 const response = await fetch("/api/v1/movies");
                 if (!response.ok) {
                     console.warn("API /api/v1/movies retornou erro, usando fallback de FilmeData");
-                    return obterFilmesPadraoFilmeData();
+                    const fallback = obterFilmesPadraoFilmeData();
+                    popularGenerosExtras(fallback);
+                    return fallback;
                 }
                 const filmes = await response.json();
 
                 // Se a API retorna array vazio, usar fallback
                 if (!Array.isArray(filmes) || filmes.length === 0) {
                     console.warn("Nenhum filme no banco de dados, usando FilmeData padrão");
-                    return obterFilmesPadraoFilmeData();
+                    const fallback = obterFilmesPadraoFilmeData();
+                    popularGenerosExtras(fallback);
+                    return fallback;
                 }
 
+                popularGenerosExtras(filmes);
                 return filmes;
             } catch (err) {
                 console.error("Erro ao carregar filmes para rolos:", err);
-                return obterFilmesPadraoFilmeData();
+                const fallback = obterFilmesPadraoFilmeData();
+                popularGenerosExtras(fallback);
+                return fallback;
             }
         }
 
@@ -982,7 +1042,7 @@ async function listarFilmes(criteria) {
                     notaDivina: 6.5,
                     notaPublico: 6.8,
                     motivoRecomendacao: "Um mistério gótico ambientado na Academia Militar de West Point em 1830.",
-                    poster: "https://image.tmdb.org/t/p/w500/x98eB1JokifNYRcgyxyMf4TQbsO.jpg",
+                    poster: "https://image.tmdb.org/t/p/w500/uCV3ikPGXeHI9Jg70xHU7BVtYHO.jpg",
                 },
                 {
                     id: "12",

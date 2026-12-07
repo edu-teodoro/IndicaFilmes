@@ -39,6 +39,6 @@ class InMemoryMovieRepositoryTest {
         assertEquals(2022, movie.getAnoLancamento());
         assertEquals(128, movie.getDuracao());
         assertEquals(6.8, movie.getNotaPublico());
-        assertTrue(movie.getPoster().endsWith("/x98eB1JokifNYRcgyxyMf4TQbsO.jpg"));
+        assertTrue(movie.getPoster().endsWith("/uCV3ikPGXeHI9Jg70xHU7BVtYHO.jpg"));
     }
 }

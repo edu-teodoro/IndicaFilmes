@@ -32,9 +32,8 @@ public class DataLoader {
                     log.info("Banco já contém {} filme(s) - carga inicial ignorada.", total);
                 }
             } catch (Exception e) {
-                log.warn ("Não foi possivel conectar ao MongoDB: {}", e.getMessage());
+                log.warn("Não foi possível conectar ao MongoDB ({}).", e.getClass().getSimpleName());
             }
         };
     }
 }
-

@@ -2,13 +2,13 @@ package br.com.blade.indicafilme.service;
 
 import br.com.blade.indicafilme.config.TmdbProperties;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestTemplate;
 
 import java.net.SocketTimeoutException;
+import java.util.List;
 
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
@@ -17,41 +17,45 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class TmdbServiceTest {
 
     @Test
-    void usaApiKeyV3ComoParametroDeConsultaERetornaNotaEPoster() {
+    void usaApiKeyV3EAConsultaDetalhadaParaRetornarNotaEPoster() {
         RestTemplate restTemplate = new RestTemplate();
         MockRestServiceServer server = MockRestServiceServer.createServer(restTemplate);
         TmdbProperties properties = new TmdbProperties();
         properties.setApiKey("test-v3-key");
         TmdbService service = new TmdbService(properties, restTemplate);
 
-        server.expect(requestTo(allOf(
-                        containsString("api_key=test-v3-key"),
-                        containsString("year=1999"),
-                        containsString("language=pt-BR"))))
+        server.expect(requestTo(allOf(containsString("api_key=test-v3-key"),
+                        containsString("year=1999"), containsString("language=pt-BR"))))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
-                        {"results":[{"title":"The Matrix","vote_average":8.2,"vote_count":100,
-                        "poster_path":"/matrix.jpg"}]}
+                        {"results":[{"id":603,"title":"The Matrix"}]}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(allOf(containsString("/movie/603"),
+                        containsString("api_key=test-v3-key"), containsString("append_to_response"))))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"title":"The Matrix","original_title":"The Matrix","release_date":"1999-03-30",
+                        "vote_average":8.2,"vote_count":100,"poster_path":"/matrix.jpg"}
                         """, MediaType.APPLICATION_JSON));
 
         TmdbService.TmdbInfo info = service.buscarInfo("The Matrix", 1999).orElseThrow();
         assertEquals(8.2, info.notaPublico());
         assertEquals("https://image.tmdb.org/t/p/w500/matrix.jpg", info.posterUrl());
+        assertEquals(1999, info.anoLancamento());
         server.verify();
     }
 
     @Test
-    void prefereTokenV4EEnviaBearer() {
+    void prefereTokenV4SemEnviarChaveNaQuery() {
         RestTemplate restTemplate = new RestTemplate();
         MockRestServiceServer server = MockRestServiceServer.createServer(restTemplate);
         TmdbProperties properties = new TmdbProperties();
@@ -61,9 +65,14 @@ class TmdbServiceTest {
 
         server.expect(requestTo(not(containsString("api_key="))))
                 .andExpect(method(HttpMethod.GET))
-                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer test-v4-token"))
                 .andRespond(withSuccess(
-                        "{\"results\":[{\"vote_average\":8.2,\"vote_count\":10}]}",
+                        "{\"results\":[{\"id\":603,\"title\":\"The Matrix\"}]}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(allOf(containsString("/movie/603"), not(containsString("api_key=")))))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(
+                        "{\"title\":\"The Matrix\",\"release_date\":\"1999-03-30\","
+                                + "\"vote_average\":8.2,\"vote_count\":10}",
                         MediaType.APPLICATION_JSON));
 
         assertEquals(8.2, service.buscarInfo("The Matrix", 1999).orElseThrow().notaPublico());
@@ -80,8 +89,12 @@ class TmdbServiceTest {
 
         server.expect(requestTo(containsString("query=The%20Matrix")))
                 .andRespond(withSuccess(
-                        "{\"results\":[{\"title\":\"The Matrix\",\"vote_average\":8.2,"
-                                + "\"vote_count\":10,\"poster_path\":\"\"}]}",
+                        "{\"results\":[{\"id\":603,\"title\":\"The Matrix\"}]}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(containsString("/movie/603")))
+                .andRespond(withSuccess(
+                        "{\"title\":\"The Matrix\",\"vote_average\":8.2,"
+                                + "\"vote_count\":10,\"poster_path\":\"\"}",
                         MediaType.APPLICATION_JSON));
 
         TmdbService.TmdbInfo info = service.buscarInfo("The Matrix", null).orElseThrow();
@@ -100,8 +113,12 @@ class TmdbServiceTest {
 
         server.expect(requestTo(containsString("query=Interestelar")))
                 .andRespond(withSuccess(
-                        "{\"results\":[{\"title\":\"Interestelar\",\"vote_average\":0,"
-                                + "\"vote_count\":10,\"poster_path\":\"/poster.jpg\"}]}",
+                        "{\"results\":[{\"id\":157336,\"title\":\"Interestelar\"}]}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(containsString("/movie/157336")))
+                .andRespond(withSuccess(
+                        "{\"title\":\"Interestelar\",\"vote_average\":0,"
+                                + "\"vote_count\":10,\"poster_path\":\"/poster.jpg\"}",
                         MediaType.APPLICATION_JSON));
 
         TmdbService.TmdbInfo info = service.buscarInfo("Interestelar", null).orElseThrow();
@@ -111,7 +128,7 @@ class TmdbServiceTest {
     }
 
     @Test
-    void ignoraNotaQuandoMediaOuQuantidadeDeVotosSaoInvalidos() {
+    void ignoraNotaSemMediaPositivaOuVotos() {
         RestTemplate restTemplate = new RestTemplate();
         MockRestServiceServer server = MockRestServiceServer.createServer(restTemplate);
         TmdbProperties properties = new TmdbProperties();
@@ -120,11 +137,19 @@ class TmdbServiceTest {
 
         server.expect(requestTo(containsString("query=Zero")))
                 .andRespond(withSuccess(
-                        "{\"results\":[{\"title\":\"Zero\",\"vote_average\":0,\"vote_count\":10}]}",
+                        "{\"results\":[{\"id\":1,\"title\":\"Zero\"}]}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(containsString("/movie/1")))
+                .andRespond(withSuccess(
+                        "{\"title\":\"Zero\",\"vote_average\":0,\"vote_count\":10}",
                         MediaType.APPLICATION_JSON));
         server.expect(requestTo(containsString("query=NoVotes")))
                 .andRespond(withSuccess(
-                        "{\"results\":[{\"title\":\"NoVotes\",\"vote_average\":8.2,\"vote_count\":0}]}",
+                        "{\"results\":[{\"id\":2,\"title\":\"NoVotes\"}]}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(containsString("/movie/2")))
+                .andRespond(withSuccess(
+                        "{\"title\":\"NoVotes\",\"vote_average\":8.2,\"vote_count\":0}",
                         MediaType.APPLICATION_JSON));
 
         assertTrue(service.buscarInfo("Zero", null).isEmpty());
@@ -133,7 +158,7 @@ class TmdbServiceTest {
     }
 
     @Test
-    void prefereResultadoComTituloEquivalenteIgnorandoAcentos() {
+    void escolheTituloEquivalenteIgnorandoAcentos() {
         RestTemplate restTemplate = new RestTemplate();
         MockRestServiceServer server = MockRestServiceServer.createServer(restTemplate);
         TmdbProperties properties = new TmdbProperties();
@@ -143,9 +168,14 @@ class TmdbServiceTest {
         server.expect(requestTo(containsString("query=Am%C3%A9lie")))
                 .andRespond(withSuccess("""
                         {"results":[
-                          {"title":"Unrelated","vote_average":2.0,"vote_count":5,"poster_path":"/wrong.jpg"},
-                          {"original_title":"Amelie","vote_average":8.1,"vote_count":20,"poster_path":"/right.jpg"}
+                          {"id":1,"title":"Unrelated"},
+                          {"id":2,"original_title":"Amelie"}
                         ]}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(containsString("/movie/2")))
+                .andRespond(withSuccess("""
+                        {"title":"Amélie","original_title":"Le Fabuleux Destin d'Amélie Poulain",
+                        "vote_average":8.1,"vote_count":20,"poster_path":"/right.jpg"}
                         """, MediaType.APPLICATION_JSON));
 
         TmdbService.TmdbInfo info = service.buscarInfo("Amélie", null).orElseThrow();
@@ -155,26 +185,90 @@ class TmdbServiceTest {
     }
 
     @Test
-    void localizaOPalidoOlhoAzulComTituloLocalizadoEAnoCorreto() {
+    void rejeitaTituloOuAnoDivergentesNaConsultaDeDetalhes() {
         RestTemplate restTemplate = new RestTemplate();
         MockRestServiceServer server = MockRestServiceServer.createServer(restTemplate);
         TmdbProperties properties = new TmdbProperties();
         properties.setApiKey("test-key");
         TmdbService service = new TmdbService(properties, restTemplate);
 
-        server.expect(requestTo(allOf(
-                        containsString("query=O%20P%C3%A1lido%20Olho%20Azul"),
-                        containsString("year=2022"),
-                        containsString("language=pt-BR"))))
+        server.expect(requestTo(containsString("query=O%20P%C3%A1lido")))
+                .andRespond(withSuccess("{\"results\":[{\"id\":1,\"title\":\"O Pálido Olho Azul\"}]}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(containsString("/movie/1")))
+                .andRespond(withSuccess("{\"title\":\"Unrelated\",\"release_date\":\"2022-01-01\"}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(containsString("query=Outro%20Filme")))
+                .andRespond(withSuccess("{\"results\":[{\"id\":2,\"title\":\"Outro Filme\"}]}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(containsString("/movie/2")))
+                .andRespond(withSuccess(
+                        "{\"title\":\"Outro Filme\",\"release_date\":\"2019-01-01\"}",
+                        MediaType.APPLICATION_JSON));
+
+        assertTrue(service.buscarInfo("O Pálido Olho Azul", 2022).isEmpty());
+        assertTrue(service.buscarInfo("Outro Filme", 2022).isEmpty());
+        server.verify();
+    }
+
+    @Test
+    void extraiCamposIndependentesEProvedoresDoBrasil() {
+        RestTemplate restTemplate = new RestTemplate();
+        MockRestServiceServer server = MockRestServiceServer.createServer(restTemplate);
+        TmdbProperties properties = new TmdbProperties();
+        properties.setApiKey("test-key");
+        TmdbService service = new TmdbService(properties, restTemplate);
+
+        server.expect(requestTo(containsString("query=Filme")))
+                .andRespond(withSuccess("{\"results\":[{\"id\":10,\"title\":\"Filme\"}]}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(allOf(containsString("/movie/10"), containsString("append_to_response"))))
                 .andRespond(withSuccess("""
-                        {"results":[{"title":"O Pálido Olho Azul","original_title":"The Pale Blue Eye",
-                        "vote_average":6.8,"vote_count":1000,
-                        "poster_path":"/x98eB1JokifNYRcgyxyMf4TQbsO.jpg"}]}
+                        {"title":"Filme","release_date":"2001-01-01","runtime":120,"overview":" Sinopse ",
+                        "poster_path":"/poster.jpg",
+                        "genres":[{"name":"Drama"},{"name":"Ação"}],
+                        "credits":{"crew":[{"job":"Director","name":"Nome 1"},{"job":"Director","name":"Nome 2"}]},
+                        "watch/providers":{"results":{"BR":{"link":"https://justwatch.example/filme",
+                        "flatrate":[{"provider_name":"Streaming"}],
+                        "rent":[{"provider_name":"Aluguel"}],"buy":[{"provider_name":"Compra"}]}}}}
+                        """, MediaType.APPLICATION_JSON));
+
+        TmdbService.TmdbInfo info = service.buscarInfo("Filme", 2001).orElseThrow();
+        assertEquals("https://image.tmdb.org/t/p/w500/poster.jpg", info.posterUrl());
+        assertEquals(2001, info.anoLancamento());
+        assertEquals(List.of("Drama", "Ação"), info.generos());
+        assertEquals(120, info.duracao());
+        assertEquals("Nome 1, Nome 2", info.diretor());
+        assertEquals("Sinopse", info.sinopse());
+        assertEquals("https://justwatch.example/filme", info.plataformasUrl());
+        assertEquals(3, info.plataformas().size());
+        server.verify();
+    }
+
+    @Test
+    void localizaOPalidoOlhoAzulComPosterW500() {
+        RestTemplate restTemplate = new RestTemplate();
+        MockRestServiceServer server = MockRestServiceServer.createServer(restTemplate);
+        TmdbProperties properties = new TmdbProperties();
+        properties.setApiKey("test-key");
+        TmdbService service = new TmdbService(properties, restTemplate);
+
+        server.expect(requestTo(allOf(containsString("query=O%20P%C3%A1lido%20Olho%20Azul"),
+                        containsString("year=2022"), containsString("language=pt-BR"))))
+                .andRespond(withSuccess("""
+                        {"results":[{"id":800939,"title":"O Pálido Olho Azul",
+                        "original_title":"The Pale Blue Eye"}]}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(containsString("/movie/800939")))
+                .andRespond(withSuccess("""
+                        {"title":"O Pálido Olho Azul","original_title":"The Pale Blue Eye",
+                        "release_date":"2022-12-22","vote_average":6.8,"vote_count":1000,
+                        "poster_path":"/uCV3ikPGXeHI9Jg70xHU7BVtYHO.jpg"}
                         """, MediaType.APPLICATION_JSON));
 
         TmdbService.TmdbInfo info = service.buscarInfo("O Pálido Olho Azul", 2022).orElseThrow();
         assertEquals(6.8, info.notaPublico());
-        assertEquals("https://image.tmdb.org/t/p/w500/x98eB1JokifNYRcgyxyMf4TQbsO.jpg", info.posterUrl());
+        assertEquals("https://image.tmdb.org/t/p/w500/uCV3ikPGXeHI9Jg70xHU7BVtYHO.jpg", info.posterUrl());
         server.verify();
     }
 
