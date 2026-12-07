@@ -120,7 +120,7 @@ public class FilmeData {
                                                 "Em West Point, um detetive investiga assassinatos com a ajuda do jovem cadete Edgar Allan Poe.",
                                                 6.5, 6.8,
                                                 "Um mistério gótico ambientado na Academia Militar de West Point em 1830.",
-                                                "https://image.tmdb.org/t/p/w500/x98eB1JokifNYRcgyxyMf4TQbsO.jpg",
+                                                "https://image.tmdb.org/t/p/w500/uCV3ikPGXeHI9Jg70xHU7BVtYHO.jpg",
                                                 List.of(new Platform("Amazon Prime Video",
                                                                 "https://www.primevideo.com/detail/0I6KLMNOQPQRQ2XQYB8YVZP9Z"),
                                                                 new Platform("Apple TV",

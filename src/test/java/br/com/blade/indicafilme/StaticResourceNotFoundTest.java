@@ -37,6 +37,14 @@ class StaticResourceNotFoundTest {
     }
 
     @Test
+    void cardImageIsServedAsPublicStaticResource() throws Exception {
+        mockMvc.perform(get("/image/indica-filmes-card.png"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .content().contentTypeCompatibleWith("image/png"));
+    }
+
+    @Test
     void resourceNotFoundHandlerKeepsApiErrorBody() {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api-docs");
         var response = new GlobalExceptionHandler().handleStaticResourceNotFound(

@@ -17,19 +17,28 @@
         content="Descubra o que assistir hoje com sorteio inteligente de filmes por gênero, duração e décadas. Encontre o filme perfeito para sua noite!">
     <meta property="og:type" content="website">
     <meta property="og:locale" content="pt_BR">
+    <meta property="og:image"
+        content="https://indicafilmes-blade.onrender.com/image/indica-filmes-card.png?v=1">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Indica Filmes — encontre o filme perfeito para sua noite">
+    <meta property="og:url" content="https://indicafilmes-blade.onrender.com/">
+    <meta property="og:site_name" content="Indica Filmes">
 
     <!-- Twitter Card -->
-    <meta name="twitter:card" content="summary">
+    <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Indica Filmes">
     <meta name="twitter:description"
         content="Descubra o que assistir hoje com sorteio inteligente de filmes por gênero, duração e décadas. Encontre o filme perfeito para sua noite!">
+    <meta name="twitter:image"
+        content="https://indicafilmes-blade.onrender.com/image/indica-filmes-card.png?v=1">
 
     <link rel="icon"
         href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧛🏽</text></svg>">
-    <link rel="canonical" href="https://indica-filmes.onrender.com/">
+    <link rel="canonical" href="https://indicafilmes-blade.onrender.com/">
     <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Roboto:wght@400;700;900&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="/homepage.css?v=5">
+    <link rel="stylesheet" href="/homepage.css?v=6">
     <title>Indica Filmes - Descubra o que assistir hoje</title>
 
     <script type="application/ld+json">
@@ -37,7 +46,7 @@
             "@context": "https://schema.org",
             "@type": "WebApplication",
             "name": "Indica Filmes",
-            "url": "https://indica-filmes.onrender.com/",
+            "url": "https://indicafilmes-blade.onrender.com/",
             "description": "Descubra o que assistir hoje com sorteio inteligente de filmes por gênero, duração e décadas. Encontre o filme perfeito para sua noite!",
             "applicationCategory": "EntertainmentApplication",
             "operatingSystem": "Web",
@@ -127,6 +136,9 @@
                                 <span class="tag" data-valor="Suspense">Suspense</span>
                                 <span class="tag" data-valor="Terror">Terror</span>
                                 <span class="tag" data-valor="Thriller">Thriller</span>
+                                <button id="mostrar-mais-generos" class="btn-mostrar-mais" type="button"
+                                    aria-expanded="false" aria-controls="generos-extras" hidden>Mostrar mais</button>
+                                <div id="generos-extras" class="generos-extras" hidden></div>
                             </div>
                         </div>
                     </div>
@@ -264,10 +276,15 @@
     </div>
 
     <footer>
-        <p>Indica Filmes. &copy; Desenvolvido por Blade (@obladepontokom). <span id="footer-year"></span></p>
+        <p>Indica Filmes. &copy; Desenvolvido por Blade (@eu_blade). <span id="footer-year"></span></p>
+        <p>Este produto usa a API do TMDB, mas não é endossado ou certificado pelo TMDB. Onde assistir: JustWatch.</p>
     </footer>
 
-    <script src="app.js?v=6"></script>
+    <a class="tmdb-attribution" href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer">
+        <img src="/image/logo_tmdb.svg" alt="TMDB">
+    </a>
+
+    <script src="app.js?v=7"></script>
 
 </body>
 

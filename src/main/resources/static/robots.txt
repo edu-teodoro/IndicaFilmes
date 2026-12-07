@@ -7,4 +7,4 @@ Disallow: /swagger-ui/
 Disallow: /api-docs
 Disallow: /api-docs/
 
-Sitemap: https://indica-filmes.onrender.com/sitemap.xml
+Sitemap: https://indicafilmes-blade.onrender.com/sitemap.xml
