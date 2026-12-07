@@ -104,10 +104,10 @@ class MovieServiceTest {
     }
 
     @Test
-    void camposVaziosSaoPreenchidosESinopseAtualizadaAutomaticamente() {
+    void camposVaziosSaoPreenchidosAutomaticamente() {
         Movie filme = filme("Interestelar", 2014, null, null);
         filme.setAutor(null);
-        filme.setSinopse("sinopse antiga");
+        filme.setSinopse(null);
         filme.setGeneros(new ArrayList<>());
         when(movieRepository.findAll()).thenReturn(List.of(filme));
         when(tmdbService.buscarInfo("Interestelar", 2014))
@@ -126,6 +126,24 @@ class MovieServiceTest {
         assertEquals(List.of("Ação", "Mystery"), filme.getGeneros());
         verify(movieRepository).save(filme);
         assertTrue(syncStates.isEmpty());
+    }
+
+    @Test
+    void sinopseDivergenteGeraPropostaSemAlterarBanco() {
+        Movie filme = filme("Interestelar", 2014, 7.0, "poster-banco");
+        filme.setSinopse("Sinopse original");
+        when(movieRepository.findAll()).thenReturn(List.of(filme));
+        when(tmdbService.buscarInfo("Interestelar", 2014))
+                .thenReturn(Optional.of(info(null, null, null, List.of(), null, null,
+                        "Sinopse TMDB", List.of(), null)));
+        habilitarTelegram();
+
+        service.sincronizarCatalogo();
+
+        assertEquals("Sinopse original", filme.getSinopse());
+        assertEquals("Sinopse TMDB", syncStates.get("movie-1").getPropostas().get("sinopse"));
+        assertTrue(syncStates.get("movie-1").getMensagem().contains("Sinopse"));
+        verify(movieRepository, never()).save(any(Movie.class));
     }
 
     @Test
@@ -294,8 +312,12 @@ class MovieServiceTest {
     void generoAprovadoFazUniaoSemAcentoOuDiferencaDeMaiusculas() {
         Movie filme = filme("Interestelar", 2014, 7.0, "poster-banco");
         filme.setGeneros(List.of("drama", "Thriller"));
+        filme.setSinopse("Sinopse original");
+        filme.setNotaDivina(9.2);
+        filme.setMotivoRecomendacao("Motivo preservado");
         MovieService.SyncState state = pendingState("movie-1", "cbid123", Map.of(
-                "generosNovos", List.of("ação", "Mistério")));
+                "generosNovos", List.of("ação", "Mistério"),
+                "sinopse", "Sinopse TMDB"));
         state.setMessageId(77L);
         syncStates.put("movie-1", state);
         when(movieRepository.findById("movie-1")).thenReturn(Optional.of(filme));
@@ -311,7 +333,11 @@ class MovieServiceTest {
 
         verify(mongoTemplate).findOne(any(Query.class), eq(MovieService.SyncState.class), eq("tmdb_sync"));
         assertEquals(List.of("drama", "Thriller", "Ação", "Mistério"), filme.getGeneros());
+        assertEquals("Sinopse TMDB", filme.getSinopse());
+        assertEquals(9.2, filme.getNotaDivina());
+        assertEquals("Motivo preservado", filme.getMotivoRecomendacao());
         assertEquals("APLICADO", state.getStatus());
+        verify(movieRepository).save(filme);
     }
 
     @Test

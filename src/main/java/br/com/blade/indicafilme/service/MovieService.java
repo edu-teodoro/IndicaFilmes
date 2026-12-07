@@ -414,10 +414,12 @@ public class MovieService {
         }
 
         if (StringUtils.hasText(info.sinopse())) {
-            if (!StringUtils.hasText(filme.getSinopse())
-                    || !normalizarTexto(info.sinopse()).equals(normalizarTexto(filme.getSinopse()))) {
+            if (!StringUtils.hasText(filme.getSinopse())) {
                 filme.setSinopse(info.sinopse());
                 alteradoAutomaticamente = true;
+            } else if (!normalizarTexto(info.sinopse()).equals(normalizarTexto(filme.getSinopse()))) {
+                adicionarDiferenca(propostas, diferencas, "sinopse", "Sinopse",
+                        filme.getSinopse(), info.sinopse());
             }
         }
 
@@ -579,6 +581,9 @@ public class MovieService {
         }
         if (propostas.containsKey("autor")) {
             filme.setAutor((String) propostas.get("autor"));
+        }
+        if (propostas.containsKey("sinopse")) {
+            filme.setSinopse((String) propostas.get("sinopse"));
         }
         if (propostas.get("generosNovos") instanceof List<?> generosNovos) {
             List<String> uniao = new ArrayList<>(filme.getGeneros() == null ? List.of() : filme.getGeneros());
