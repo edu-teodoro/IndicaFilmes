@@ -725,7 +725,7 @@ function configurarFallbackPoster(img) {
                 const response = await fetch("/api/v1/movies");
                 if (!response.ok) {
                     console.warn("API /api/v1/movies retornou erro, usando fallback de FilmeData");
-                    const fallback = obterFilmesPadraoFilmeData();
+                    const fallback = obterFilmesPadraoFilme();
                     popularGenerosExtras(fallback);
                     return fallback;
                 }
@@ -734,7 +734,7 @@ function configurarFallbackPoster(img) {
                 // Se a API retorna array vazio, usar fallback
                 if (!Array.isArray(filmes) || filmes.length === 0) {
                     console.warn("Nenhum filme no banco de dados, usando FilmeData padrão");
-                    const fallback = obterFilmesPadraoFilmeData();
+                    const fallback = obterFilmesPadraoFilme();
                     popularGenerosExtras(fallback);
                     return fallback;
                 }
@@ -743,7 +743,7 @@ function configurarFallbackPoster(img) {
                 return filmes;
             } catch (err) {
                 console.error("Erro ao carregar filmes para rolos:", err);
-                const fallback = obterFilmesPadraoFilmeData();
+                const fallback = obterFilmesPadraoFilme();
                 popularGenerosExtras(fallback);
                 return fallback;
             }
