@@ -490,9 +490,8 @@ async function sortearFilme(criteria) {
             return;
         }
 
-        // Se a resposta for "Desculpe, não encontramos nenhum filme que corresponda aos filtros selecionados. Que tal tentar outros?" (Lista vazia no backend).
-        if (dados === "Desculpe, não encontramos nenhum filme que corresponda aos filtros selecionados. Que tal tentar outros?") {
-            mostrarMensagem("Desculpe, não encontramos nenhum filme que corresponda aos filtros selecionados. Que tal tentar outros?");
+        if (typeof dados === "string") {
+            mostrarMensagem(dados);
             return;
         }
 
@@ -509,212 +508,58 @@ async function sortearFilme(criteria) {
     Lista TODOS os filmes no painel de resultados
 */
 async function listarFilmes(criteria) {
-        mostrarLoading("Buscando filmes...");
-        setBotoesDisabled(true);
-        try {
-            const response = await fetch(`/api/v1/movies?${montarParams(criteria)}`);
-            const dados = await response.json();
+    mostrarLoading("Buscando filmes...");
+    setBotoesDisabled(true);
+    try {
+        const response = await fetch(`/api/v1/movies?${montarParams(criteria)}`);
+        const dados = await response.json();
 
-            if (!response.ok) {
-                mostrarMensagem(escapeHtml(dados.message || "Erro ao buscar filmes."));
-                return;
-            }
-
-            // Se a resposta for "Desculpe, não encontramos nenhum filme que corresponda aos filtros selecionados. Que tal tentar outros?" (Lista vazia no backend).
-            if (dados === "Desculpe, não encontramos nenhum filme que corresponda aos filtros selecionados. Que tal tentar outros?") {
-                mostrarMensagem("Desculpe, não encontramos nenhum filme que corresponda aos filtros selecionados. Que tal tentar outros?");
-                return;
-            }
-
-            const container = document.getElementById("results-container");
-            const content = getResultsContent();
-            if (!container || !content) return;
-
-            // Detecta se é mobile para renderizar em carrossel
-            const isMobile = isMobileView();
-
-            if (isMobile) {
-                renderCarrossel(dados, criteria);
-            } else {
-                // Desktop: renderizar lista normal
-                // Limpa cards antigos
-                Array.from(container.children).forEach(child => {
-                        if (!child.classList.contains("mobile-panel-header") &&
-                            !child.classList.contains("mobile-panel-content")) {
-                            child.remove();
-                        }
-                    });
-
-
-                    content.innerHTML = `<h3 class="lista-titulo">${dados.length} filme(s) encontrado(s):</h3>`;
-                    dados.forEach(filme => content.appendChild(criarCardResumo(filme)));
-                    container.classList.add("modo-lista");
-                }
-
-                if (isMobileView()) {
-                    setContainerExpanded("filters", false);
-                    setContainerExpanded("results", true);
-                }
-            } catch (err) {
-                console.error(err);
-                mostrarMensagem("Erro ao conectar com servidor. Por favor, tente novamente.");
-            } finally {
-                setBotoesDisabled(false);
-            }
+        if (!response.ok) {
+            mostrarMensagem(escapeHtml(dados.message || "Erro ao buscar filmes."));
+            return;
         }
 
-        /* Renderizar carrossel mobile de filmes */
-        function renderCarrossel(filmes, criteria) {
-            const container = document.getElementById("results-container");
-            const content = getResultsContent();
-            if (!container || !content) return;
-
-            // Reconstrói a estrutura do carrossel (em caso de ter sido removido por mostrarLoading)
-            content.innerHTML = `<div class="carousel-container" id="carousel-container" style="display: flex;">
-    <div class="carousel-wrapper">
-        <div class="carousel-track" id="carousel-track">
-            <!-- Filme por vez via JS -->
-        </div>
-    </div>
-    <div class="carousel-nav">
-        <button class="carousel-btn carousel-btn-prev" id="carousel-prev"
-            aria-label="Filme anterior">«</button>
-        <div class="carousel-indicator" id="carousel-indicator">1 de 1</div>
-        <button class="carousel-btn carousel-btn-next" id="carousel-next"
-            aria-label="Próximo filme">»</button>
-    </div>
-</div>`;
-
-            const carouselContainer = document.getElementById("carousel-container");
-            const carouselTrack = document.getElementById("carousel-track");
-
-            // Limpa carrossel anterior
-            carouselTrack.innerHTML = "";
-
-            // Renderiza slides
-            filmes.forEach((filme, index) => {
-                const slide = document.createElement("div");
-                slide.className = "carousel-slide";
-
-                const posterHtml = filme.poster ?
-                    `<img src="${escapeUrl(filme.poster)}" alt="Poster de ${escapeHtml(filme.titulo)}"
-        class="carousel-poster" />` :
-                    `<div class="carousel-poster no-image">🎬</div>`;
-
-                const generos = filme.generos?.map(g => escapeHtml(g)).join(", ") || "-";
-                const duracao = filme.duracao ? `${escapeHtml(filme.duracao)} min` : "-";
-
-                slide.innerHTML = `
-        ${posterHtml}
-        <div class="carousel-content">
-        <h2 class="carousel-title">${escapeHtml(filme.titulo)}</h2>
-        <div class="carousel-year">${escapeHtml(filme.anoLancamento) || "-"}</div>
-        <div class="carousel-genres">${generos}</div>
-        <div class="carousel-duration">${duracao}</div>
-        </div>
-        `;
-
-                // Clica para abrir detalhes
-                slide.addEventListener("click", () => {
-                    abrirTelaDetalhes(filme, criteria);
-                });
-
-                carouselTrack.appendChild(slide);
-            });
-
-            // Mostra carrossel
-            carouselContainer.style.display = "flex";
-
-            // Configura navegação
-            setupCarouselNav(filmes.length);
-
-            container.classList.remove("modo-lista");
+        if (typeof dados === "string") {
+            mostrarMensagem(dados);
+            return;
         }
 
-        /* Configura navegação do carrossel (botões próximo/anterior) */
-        function setupCarouselNav(totalFilmes) {
-            const track = document.getElementById("carousel-track");
-            const prevBtn = document.getElementById("carousel-prev");
-            const nextBtn = document.getElementById("carousel-next");
-            const indicator = document.getElementById("carousel-indicator");
+        const container = document.getElementById("results-container");
+        const content = getResultsContent();
+        if (!container || !content) return;
 
-            let currentIndex = 0;
+        ultimosCriteria = {
+            generos: [...criteria.generos],
+            duracoes: [...criteria.duracoes],
+            decadas: [...criteria.decadas],
+            anoExato: criteria.anoExato
+        };
+        content.innerHTML = `<h3 class="lista-titulo">${dados.length} filme(s) encontrado(s):</h3>`;
+        dados.forEach(filme => content.appendChild(criarCardResumo(filme, ultimosCriteria)));
+        container.classList.add("modo-lista");
 
-            const updateIndicator = () => {
-                indicator.textContent = `${currentIndex + 1} de ${totalFilmes}`;
-            };
-
-            const updateButtons = () => {
-                prevBtn.disabled = currentIndex === 0;
-                nextBtn.disabled = currentIndex === totalFilmes - 1;
-            };
-
-            const scrollToSlide = (index) => {
-                const slideWidth = track.children[0].offsetWidth + 0;
-                const scrollPosition = index * slideWidth;
-                track.scrollLeft = scrollPosition;
-                currentIndex = index;
-                updateIndicator();
-                updateButtons();
-            };
-
-            // Botão anterior
-            prevBtn.addEventListener("click", () => {
-                if (currentIndex > 0) scrollToSlide(currentIndex - 1);
-            });
-
-            // Botão próximo
-            nextBtn.addEventListener("click", () => {
-                if (currentIndex < totalFilmes - 1) scrollToSlide(currentIndex + 1);
-            });
-
-            // Suporte a swipe/drag (mobile friendly)
-            let startX = 0;
-            let currentScroll = 0;
-            let isDragging = false;
-
-            track.addEventListener("mousedown", (e) => {
-                isDragging = true;
-                startX = e.clientX;
-                currentScroll = track.scrollLeft;
-            });
-
-            track.addEventListener("touchstart", (e) => {
-                isDragging = true;
-                startX = e.touches[0].clientX;
-                currentScroll = track.scrollLeft;
-            });
-
-            const handleDragMove = (clientX) => {
-                if (!isDragging) return;
-                const diff = startX - clienteX;
-                track.scrollLeft = currentScroll + diff;
-            };
-
-            track.addEventListener("mousemove", (e) => handleDragMove(e.clientX));
-            track.addEventListener("touchmove", (e) => handleDragMove(e.touches[0].clientX), {
-                passive: true
-            });
-
-            const handleDragEnd = () => {
-                if (!isDragging) return;
-                isDragging = false;
-
-                // Snap ao slide mais próximo
-                const slideWidth = track.children[0].offsetWidth;
-                const newIndex = Math.round(track.scrollLeft / slideWidth);
-                const clampedIndex = Math.min(newIndex, totalFilmes - 1);
-                scrollToSlide(clampedIndex);
-            };
-
-            track.addEventListener("mouseup", handleDragEnd);
-            track.addEventListener("mouseleave", handleDragEnd);
-            track.addEventListener("touchend", handleDragEnd);
-
-            // Inicializa
-            updateIndicator();
-            updateButtons();
+        if (isMobileView()) {
+            setContainerExpanded("filters", false);
+            setContainerExpanded("results", true);
         }
+    } catch (err) {
+        console.error(err);
+        mostrarMensagem("Erro ao conectar com servidor. Por favor, tente novamente.");
+    } finally {
+        setBotoesDisabled(false);
+    }
+}
+
+function configurarFallbackPoster(img) {
+    img.addEventListener("error", () => {
+        const fallback = document.createElement("div");
+        fallback.className = `${img.className} poster-placeholder`;
+        fallback.setAttribute("role", "img");
+        fallback.setAttribute("aria-label", `Poster indisponível: ${img.alt}`);
+        fallback.textContent = "📽️";
+        img.replaceWith(fallback);
+    }, { once: true });
+}
 
         /**
             Abre a tela de detalhes completos de um filme sorteado
@@ -748,7 +593,7 @@ async function listarFilmes(criteria) {
             const posterUrl = escapeUrl(filme.poster);
             const posterHtml = filme.poster ?
                 `<div class="poster-container"><img src="${posterUrl}" alt="Poster de ${escapeHtml(filme.titulo)}" class="poster-img" /></div>` :
-                "";
+                `<div class="poster-container"><div class="poster-img poster-placeholder" role="img" aria-label="Poster indisponível">📽️</div></div>`;
 
             content.innerHTML = `
         <div class="card card-detalhes">
@@ -826,6 +671,9 @@ async function listarFilmes(criteria) {
         </div>
     `;
 
+            const posterImage = content.querySelector(".poster-img");
+            if (posterImage instanceof HTMLImageElement) configurarFallbackPoster(posterImage);
+
             // Mostrar TV com estática antes de revelar o filme
             mostrarTVComEstatica();
 
@@ -835,13 +683,14 @@ async function listarFilmes(criteria) {
         /*
             Cria um card resumido (para lista de filmes)
         */
-        function criarCardResumo(filme) {
+        function criarCardResumo(filme, criteria) {
             const card = document.createElement("div");
             card.classList.add("card", "card-resumo");
 
             const posterUrl = escapeUrl(filme.poster);
             const miniPoster = filme.poster ?
-                `<img src="${posterUrl}" alt="${escapeHtml(filme.titulo)}" class="poster-mini" />` : "";
+                `<img src="${posterUrl}" alt="${escapeHtml(filme.titulo)}" class="poster-mini" />` :
+                `<div class="poster-mini poster-placeholder" role="img" aria-label="Poster indisponível">📽️</div>`;
 
             const sinopseText = filme.sinopse ? escapeHtml(filme.sinopse.substring(0, 300)) + (filme.sinopse.length > 300 ? "..." : "") : "";
 
@@ -859,7 +708,10 @@ async function listarFilmes(criteria) {
         </div>
         </div>
     `;
-            card.addEventListener("click", () => abrirTelaDetalhes(filme, ultimosCriteria || {
+            const posterImage = card.querySelector(".poster-mini");
+            if (posterImage instanceof HTMLImageElement) configurarFallbackPoster(posterImage);
+
+            card.addEventListener("click", () => abrirTelaDetalhes(filme, criteria || ultimosCriteria || {
                 generos: [],
                 duracoes: [],
                 decadas: []

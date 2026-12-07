@@ -19,6 +19,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/v1/admin/movies")
 @Tag(name = "Admin - Filmes", description = "Endpoints protegidos para gerenciamento de filmes (apenas admin)")
@@ -51,6 +53,15 @@ public class AdminMovieController {
                 Movie atualizado = toMovie(dto);
                 atualizado.setId(existente.getId());
                 Movie salvo = service.save(atualizado);
+                return ResponseEntity.ok(MovieDto.fromMovie(salvo));
+        }
+
+        @Operation(summary = "Atualizar apenas gêneros")
+        @PatchMapping("/{id}/genres")
+        public ResponseEntity<MovieDto> atualizarGeneros(
+                        @PathVariable String id, @RequestBody List<String> generos) {
+                log.info("PATCH /admin/movies/{}/genres", id);
+                Movie salvo = service.atualizarGeneros(id, generos);
                 return ResponseEntity.ok(MovieDto.fromMovie(salvo));
         }
 

@@ -457,7 +457,24 @@ body.light-mode .card-resumo:hover {
 .card-resumo:hover { border-color: var(--accent); }
 .card-resumo-content { display: flex; gap: 15px; align-items: flex-start; }
 .poster-mini { width: 60px; height: 90px; object-fit: cover; border-radius: 6px; flex-shrink: 0; }
-.card-resumo-info h3 { font-size: 1.2rem; margin-bottom: 4px; color: var(--text-primary); }
+.poster-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, var(--bg-card), var(--bg-secondary));
+  color: var(--text-muted);
+  font-size: 1.5rem;
+  text-align: center;
+}
+.poster-img.poster-placeholder { aspect-ratio: 2 / 3; margin: 0 auto; }
+.poster-mini.poster-placeholder { border-radius: 6px; }
+.card-resumo-info { flex: 1; min-width: 0; }
+.card-resumo-info h3 {
+  font-size: 1.2rem;
+  margin-bottom: 4px;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
 .card-resumo-info .ano { color: var(--text-muted); font-weight: 400; font-size: 0.9rem; }
 .generos-resumo { color: var(--text-secondary); font-size: 0.85rem; margin-bottom: 6px; }
 .notas-resumo { display: flex; gap: 12px; font-size: 0.85rem; color: #ccc; margin-top: 6px; }
@@ -1360,7 +1377,8 @@ footer p + p { margin-top: 8px; }
     transition-duration: 0.18s, 0.16s, 0.16s;
     transition-timing-function: ease-in, ease-in, ease-in;
    }
-   .results-container.modo-lista { overflow-y: visible; }
+   .results-container,
+   .results-container.modo-lista { overflow: visible; }
   .botoes-container { flex-direction: column; }
   .detalhes-filtros { flex-direction: column; align-items: flex-start; }
   .detalhes-botoes { width: 100%; }
@@ -1388,12 +1406,12 @@ footer p + p { margin-top: 8px; }
   .subtitle { font-size: 0.95rem; }
   .filters-container { padding: 20px; gap: 15px; }
   .filter-group { margin-bottom: 16px; }
-  .results-container { padding: 15px; overflow-y: auto; }
+  .results-container { padding: 15px; overflow: visible; }
   .results-container:hover { transform: none; }
   .card { padding: 15px; }
   .card:hover { transform: none; }
-  .card-resumo-content { flex-direction: column; }
-  .poster-mini { width: 100%; height: auto; max-height: 200px; }
+  .card-resumo-content { flex-direction: row; gap: 10px; }
+  .poster-mini { width: 56px; height: 84px; }
   .notas-container { flex-direction: column; align-items: stretch; }
   .nota-box { width: 100%; min-width: unset; }
   .filme-titulo { font-size: 1.6rem; }

@@ -172,8 +172,9 @@ public class MovieService {
         }
 
         try {
-            tmdbService.buscarInfo(filme.getTitulo(), filme.getAnoLancamento())
-                    .ifPresent(info -> unirPlataformas(exibicao, info));
+            Optional<TmdbService.TmdbInfo> info = tmdbService.buscarInfo(
+                    filme.getTitulo(), filme.getAnoLancamento());
+            unirPlataformas(exibicao, info);
         } catch (Exception e) {
             log.warn("Falha ao carregar plataformas do TMDB para '{}' ({}).",
                     filme.getTitulo(), e.getClass().getSimpleName());
@@ -742,23 +743,79 @@ public class MovieService {
         return copia;
     }
 
-    private void unirPlataformas(Movie filme, TmdbService.TmdbInfo info) {
-        if (info.plataformas().isEmpty() || !StringUtils.hasText(info.plataformasUrl())) {
-            return;
-        }
-        List<Platform> plataformas = filme.getPlataformas() == null
-                ? new ArrayList<>() : new ArrayList<>(filme.getPlataformas());
-        Set<String> existentes = plataformas.stream()
-                .map(Platform::nome)
-                .map(MovieSearchCriteria::normalizar)
-                .collect(java.util.stream.Collectors.toSet());
-        for (Platform platform : info.plataformas()) {
-            String normalizedName = MovieSearchCriteria.normalizar(platform.nome());
-            if (existentes.add(normalizedName)) {
-                plataformas.add(new Platform(platform.nome(), info.plataformasUrl()));
+    private void unirPlataformas(Movie filme, Optional<TmdbService.TmdbInfo> info) {
+        List<Platform> plataformas = new ArrayList<>();
+        Map<String, Integer> indices = new LinkedHashMap<>();
+
+        if (filme.getPlataformas() != null) {
+            for (Platform platform : filme.getPlataformas()) {
+                if (platform == null) continue;
+                String nome = nomePlataformaCanonico(platform.nome());
+                String chave = MovieSearchCriteria.normalizar(nome);
+                if (chave == null) continue;
+
+                Integer indiceExistente = indices.get(chave);
+                if (indiceExistente == null) {
+                    indices.put(chave, plataformas.size());
+                    plataformas.add(new Platform(nome, platform.url()));
+                } else if (!StringUtils.hasText(plataformas.get(indiceExistente).url())
+                        && StringUtils.hasText(platform.url())) {
+                    plataformas.set(indiceExistente, new Platform(nome, platform.url()));
+                }
             }
         }
+
+        info.filter(tmdbInfo -> StringUtils.hasText(tmdbInfo.plataformasUrl()))
+                .ifPresent(tmdbInfo -> tmdbInfo.plataformas().forEach(platform -> {
+                    if (platform == null) return;
+                    String nome = nomePlataformaCanonico(platform.nome());
+                    String chave = MovieSearchCriteria.normalizar(nome);
+                    if (chave == null) return;
+
+                    Integer indiceExistente = indices.get(chave);
+                    if (indiceExistente == null) {
+                        indices.put(chave, plataformas.size());
+                        plataformas.add(new Platform(nome, tmdbInfo.plataformasUrl()));
+                    } else if (!StringUtils.hasText(plataformas.get(indiceExistente).url())) {
+                        plataformas.set(indiceExistente,
+                                new Platform(nome, tmdbInfo.plataformasUrl()));
+                    }
+                }));
+
         filme.setPlataformas(plataformas);
+    }
+
+    private String nomePlataformaCanonico(String nome) {
+        if (!StringUtils.hasText(nome)) {
+            return null;
+        }
+
+        String normalizadoOriginal = MovieSearchCriteria.normalizar(nome.trim());
+        if ("APPLE TV CHANNEL".equals(normalizadoOriginal)
+                || "APPLE TV STORE".equals(normalizadoOriginal)) {
+            return "Apple TV";
+        }
+
+        String limpo = nome.trim().replaceAll(
+                "(?i)\\s+(standard\\s+with\\s+ads|with\\s+ads|premium|amazon\\s+channel|"
+                        + "channel)$",
+                "").trim();
+        String normalizado = MovieSearchCriteria.normalizar(limpo);
+        if (normalizado == null) {
+            return null;
+        }
+
+        return switch (normalizado) {
+            case "DISNEY+" -> "Disney Plus";
+            case "PARAMOUNT+" -> "Paramount Plus";
+            case "MAX", "HBO MAX" -> "HBO Max";
+            case "PRIME VIDEO", "AMAZON VIDEO", "AMAZON" -> "Amazon Prime Video";
+            case "APPLE TV" -> "Apple TV";
+            case "DISNEY PLUS" -> "Disney Plus";
+            case "PARAMOUNT PLUS" -> "Paramount Plus";
+            case "AMAZON PRIME VIDEO" -> "Amazon Prime Video";
+            default -> limpo;
+        };
     }
 
     public Movie save(Movie filme) {
@@ -771,6 +828,16 @@ public class MovieService {
         Movie filme = movieRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Filme não encontrado: " + id));
         filme.setStatus(status);
+        return movieRepository.save(filme);
+    }
+
+    public Movie atualizarGeneros(String id, List<String> generos) {
+        if (generos == null || generos.stream().anyMatch(genero -> !StringUtils.hasText(genero))) {
+            throw new BadRequestException("A lista de gêneros não pode conter valores vazios.");
+        }
+        Movie filme = movieRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Filme não encontrado: " + id));
+        filme.setGeneros(new ArrayList<>(generos));
         return movieRepository.save(filme);
     }
 

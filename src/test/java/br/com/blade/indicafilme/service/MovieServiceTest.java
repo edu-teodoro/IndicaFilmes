@@ -331,6 +331,72 @@ class MovieServiceTest {
     }
 
     @Test
+    void limpaPlanosEAliasesSemDuplicarNemTrocarUrlDoBanco() {
+        Movie filme = filme("Interestelar", 2014, 7.0, "poster-banco");
+        filme.setPlataformas(List.of(
+                new Platform("Netflix", null),
+                new Platform("Netflix Standard with Ads", "https://banco.example/netflix"),
+                new Platform("Disney+", "https://banco.example/disney")));
+        List<Platform> tmdbPlatforms = List.of(
+                new Platform("Netflix Standard with Ads", "https://tmdb.example"),
+                new Platform("Amazon Prime Video with Ads", "https://tmdb.example"),
+                new Platform("Paramount+ Amazon Channel", "https://tmdb.example"),
+                new Platform("Telecine Amazon Channel", "https://tmdb.example"),
+                new Platform("Paramount Plus Premium", "https://tmdb.example"),
+                new Platform("Disney Plus", "https://tmdb.example"),
+                new Platform("Max", "https://tmdb.example"),
+                new Platform("Prime Video", "https://tmdb.example"),
+                new Platform("Apple TV Channel", "https://tmdb.example"),
+                new Platform("Apple TV Store", "https://tmdb.example"));
+        when(tmdbService.buscarInfo("Interestelar", 2014))
+                .thenReturn(Optional.of(info(null, null, null, List.of(), null, null, null,
+                        tmdbPlatforms, "https://justwatch.example/interestelar")));
+
+        Movie exibido = service.enriquecerComTmdb(filme);
+
+        assertEquals(List.of(
+                "Netflix", "Disney Plus", "Amazon Prime Video", "Paramount Plus",
+                "Telecine", "HBO Max", "Apple TV"),
+                exibido.getPlataformas().stream().map(Platform::nome).toList());
+        assertEquals("https://banco.example/netflix", exibido.getPlataformas().get(0).url());
+        assertEquals("https://banco.example/disney", exibido.getPlataformas().get(1).url());
+        assertTrue(exibido.getPlataformas().subList(2, 7).stream()
+                .allMatch(platform -> platform.url().equals("https://justwatch.example/interestelar")));
+        assertEquals("Disney+", filme.getPlataformas().get(2).nome());
+        assertEquals(3, filme.getPlataformas().size());
+        verify(movieRepository, never()).save(any(Movie.class));
+    }
+
+    @Test
+    void atualizaSomenteGenerosDoFilme() {
+        Movie filme = filme("Senhor dos Anéis", 2001, 8.8, "poster-banco");
+        filme.setAutor("Peter Jackson");
+        filme.setSinopse("Sinopse preservada");
+        filme.setMotivoRecomendacao("Motivo preservado");
+        filme.setNotaDivina(9.2);
+        filme.setPlataformas(List.of(new Platform("Netflix", "https://banco.example/netflix")));
+        when(movieRepository.findById("movie-1")).thenReturn(Optional.of(filme));
+        when(movieRepository.save(filme)).thenReturn(filme);
+
+        Movie atualizado = service.atualizarGeneros(
+                "movie-1", List.of("Fantasia", "Aventura", "Drama"));
+
+        assertEquals(List.of("Fantasia", "Aventura", "Drama"), atualizado.getGeneros());
+        assertEquals("Senhor dos Anéis", atualizado.getTitulo());
+        assertEquals("Peter Jackson", atualizado.getAutor());
+        assertEquals(2001, atualizado.getAnoLancamento());
+        assertEquals("Sinopse preservada", atualizado.getSinopse());
+        assertEquals("Motivo preservado", atualizado.getMotivoRecomendacao());
+        assertEquals(9.2, atualizado.getNotaDivina());
+        assertEquals(8.8, atualizado.getNotaPublico());
+        assertEquals("poster-banco", atualizado.getPoster());
+        assertEquals(StatusFilme.ATIVO, atualizado.getStatus());
+        assertEquals(List.of(new Platform("Netflix", "https://banco.example/netflix")),
+                atualizado.getPlataformas());
+        verify(movieRepository).save(filme);
+    }
+
+    @Test
     void semVariaveisTelegramPreencheCamposVaziosSemCriarAprovacoes() {
         Movie filme = filme("Interestelar", 2014, 7.0, null);
         when(movieRepository.findAll()).thenReturn(List.of(filme));
