@@ -17,10 +17,14 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
@@ -366,8 +370,16 @@ public class MovieService {
                 filme.setPoster(info.posterUrl());
                 alteradoAutomaticamente = true;
             } else if (!filme.getPoster().equals(info.posterUrl())) {
-                adicionarDiferenca(propostas, diferencas, "poster", "Poster",
-                        filme.getPoster(), info.posterUrl());
+                PosterAvailability availability = verificarPoster(filme);
+                if (availability == PosterAvailability.UNAVAILABLE) {
+                    filme.setPoster(info.posterUrl());
+                    alteradoAutomaticamente = true;
+                    log.info("Poster indisponível substituído pelo TMDB para '{}'.",
+                            filme.getTitulo());
+                } else if (availability == PosterAvailability.AVAILABLE) {
+                    adicionarDiferenca(propostas, diferencas, "poster", "Poster",
+                            filme.getPoster(), info.posterUrl());
+                }
             }
         }
 
@@ -434,6 +446,43 @@ public class MovieService {
             movieRepository.save(filme);
         }
         return new SyncResult(propostas, diferencas);
+    }
+
+    private PosterAvailability verificarPoster(Movie filme) {
+        if (restTemplate == null) {
+            return PosterAvailability.UNKNOWN;
+        }
+
+        try {
+            var response = restTemplate.exchange(
+                    filme.getPoster(), HttpMethod.HEAD, HttpEntity.EMPTY, Void.class);
+            PosterAvailability availability = classificarStatusPoster(response.getStatusCode(), filme);
+            if (availability == PosterAvailability.UNKNOWN) {
+                log.warn("Verificação de poster adiada (HTTP {}).", response.getStatusCode().value());
+            }
+            return availability;
+        } catch (HttpStatusCodeException e) {
+            PosterAvailability availability = classificarStatusPoster(e.getStatusCode(), filme);
+            if (availability == PosterAvailability.UNKNOWN) {
+                log.warn("Verificação de poster adiada ({}).", e.getClass().getSimpleName());
+            }
+            return availability;
+        } catch (RestClientException | IllegalArgumentException e) {
+            log.warn("Verificação de poster adiada ({}).", e.getClass().getSimpleName());
+            return PosterAvailability.UNKNOWN;
+        }
+    }
+
+    private PosterAvailability classificarStatusPoster(HttpStatusCode status, Movie filme) {
+        int code = status.value();
+        if (status.is2xxSuccessful()) {
+            return PosterAvailability.AVAILABLE;
+        }
+        if (status.is4xxClientError() && code != 405 && code != 408 && code != 429) {
+            log.info("Poster inválido para '{}' (HTTP {}).", filme.getTitulo(), code);
+            return PosterAvailability.UNAVAILABLE;
+        }
+        return PosterAvailability.UNKNOWN;
     }
 
     private void adicionarDiferenca(
@@ -877,6 +926,12 @@ public class MovieService {
     }
 
     private record SyncResult(Map<String, Object> propostas, List<Diferenca> diferencas) {
+    }
+
+    private enum PosterAvailability {
+        AVAILABLE,
+        UNAVAILABLE,
+        UNKNOWN
     }
 
     public static class SyncState {

@@ -16,11 +16,15 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.net.SocketTimeoutException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +71,8 @@ class MovieServiceTest {
         service.setRestTemplate(telegram);
         when(mongoTemplate.findById(anyString(), eq(MovieService.SyncState.class), eq("tmdb_sync")))
                 .thenAnswer(invocation -> syncStates.get(invocation.getArgument(0)));
+        when(telegram.exchange(anyString(), eq(HttpMethod.HEAD), any(HttpEntity.class), eq(Void.class)))
+                .thenReturn(ResponseEntity.ok().build());
         when(mongoTemplate.save(any(MovieService.SyncState.class), eq("tmdb_sync")))
                 .thenAnswer(invocation -> {
                     MovieService.SyncState state = invocation.getArgument(0);
@@ -120,6 +126,85 @@ class MovieServiceTest {
         assertEquals(List.of("Ação", "Mystery"), filme.getGeneros());
         verify(movieRepository).save(filme);
         assertTrue(syncStates.isEmpty());
+    }
+
+    @Test
+    void posterCom404EPreenchidoAutomaticamenteSemTelegram() {
+        Movie filme = filme("Seven", 1995, 7.0, "https://image.tmdb.org/poster-inexistente.jpg");
+        when(movieRepository.findAll()).thenReturn(List.of(filme));
+        when(tmdbService.buscarInfo("Seven", 1995))
+                .thenReturn(Optional.of(info(null, "https://image.tmdb.org/poster-atual.jpg",
+                        null, List.of(), null, null, null, List.of(), null)));
+        when(telegram.exchange(eq("https://image.tmdb.org/poster-inexistente.jpg"),
+                eq(HttpMethod.HEAD), any(HttpEntity.class), eq(Void.class)))
+                .thenThrow(new HttpClientErrorException(HttpStatus.NOT_FOUND));
+
+        service.sincronizarCatalogo();
+
+        assertEquals("https://image.tmdb.org/poster-atual.jpg", filme.getPoster());
+        verify(movieRepository).save(filme);
+        verify(telegram, times(1)).exchange(eq("https://image.tmdb.org/poster-inexistente.jpg"),
+                eq(HttpMethod.HEAD), any(HttpEntity.class), eq(Void.class));
+        assertTrue(syncStates.isEmpty());
+    }
+
+    @Test
+    void posterComHttp200PreservaValorEContinuaExigindoAprovacao() {
+        Movie filme = filme("Interestelar", 2014, 7.0, "https://images.example/poster.jpg");
+        when(movieRepository.findAll()).thenReturn(List.of(filme));
+        when(tmdbService.buscarInfo("Interestelar", 2014))
+                .thenReturn(Optional.of(info(null, "https://image.tmdb.org/poster-atual.jpg",
+                        null, List.of(), null, null, null, List.of(), null)));
+        when(telegram.exchange(eq("https://images.example/poster.jpg"),
+                eq(HttpMethod.HEAD), any(HttpEntity.class), eq(Void.class)))
+                .thenReturn(ResponseEntity.ok().build());
+        habilitarTelegram();
+
+        service.sincronizarCatalogo();
+
+        assertEquals("https://images.example/poster.jpg", filme.getPoster());
+        assertEquals("https://image.tmdb.org/poster-atual.jpg",
+                syncStates.get("movie-1").getPropostas().get("poster"));
+        verify(movieRepository, never()).save(any(Movie.class));
+        verify(telegram, times(1)).exchange(eq("https://images.example/poster.jpg"),
+                eq(HttpMethod.HEAD), any(HttpEntity.class), eq(Void.class));
+    }
+
+    @Test
+    void timeoutNaVerificacaoDePosterNaoAlteraNemCriaProposta() {
+        Movie filme = filme("Interestelar", 2014, 7.0, "https://images.example/poster.jpg");
+        when(movieRepository.findAll()).thenReturn(List.of(filme));
+        when(tmdbService.buscarInfo("Interestelar", 2014))
+                .thenReturn(Optional.of(info(null, "https://image.tmdb.org/poster-atual.jpg",
+                        null, List.of(), null, null, null, List.of(), null)));
+        when(telegram.exchange(eq("https://images.example/poster.jpg"),
+                eq(HttpMethod.HEAD), any(HttpEntity.class), eq(Void.class)))
+                .thenThrow(new ResourceAccessException("timeout", new SocketTimeoutException()));
+        habilitarTelegram();
+
+        service.sincronizarCatalogo();
+
+        assertEquals("https://images.example/poster.jpg", filme.getPoster());
+        verify(movieRepository, never()).save(any(Movie.class));
+        verify(telegram, never()).exchange(anyString(), eq(HttpMethod.POST),
+                any(HttpEntity.class), eq(Map.class));
+        assertTrue(syncStates.isEmpty());
+    }
+
+    @Test
+    void posterVazioPreenchidoSemVerificacaoHead() {
+        Movie filme = filme("Interestelar", 2014, 7.0, null);
+        when(movieRepository.findAll()).thenReturn(List.of(filme));
+        when(tmdbService.buscarInfo("Interestelar", 2014))
+                .thenReturn(Optional.of(info(null, "https://image.tmdb.org/poster-atual.jpg",
+                        null, List.of(), null, null, null, List.of(), null)));
+
+        service.sincronizarCatalogo();
+
+        assertEquals("https://image.tmdb.org/poster-atual.jpg", filme.getPoster());
+        verify(telegram, never()).exchange(anyString(), eq(HttpMethod.HEAD),
+                any(HttpEntity.class), eq(Void.class));
+        verify(movieRepository).save(filme);
     }
 
     @Test
